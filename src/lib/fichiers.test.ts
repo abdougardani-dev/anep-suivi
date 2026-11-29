@@ -29,3 +29,21 @@ describe("fichiers déposés", () => {
     expect(messageBase({ code: "23505", message: "duplicate key" })).toBe("duplicate key");
   });
 });
+
+describe("pièces jointes", () => {
+  it("n'accepte que les types de fichiers pris en charge par le stockage", async () => {
+    const { extensionAcceptee, EXTENSIONS_ACCEPTEES } = await import("./fichiers");
+    expect(extensionAcceptee("PV de réception.PDF")).toBe(true);
+    expect(extensionAcceptee("photo chantier.heic")).toBe(true);
+    expect(extensionAcceptee("ancien.doc")).toBe(false);
+    expect(extensionAcceptee("archive.zip")).toBe(false);
+    expect(EXTENSIONS_ACCEPTEES).toContain(".pdf,");
+  });
+
+  it("affiche une taille lisible", async () => {
+    const { tailleLisible } = await import("./fichiers");
+    expect(tailleLisible(860_000)).toBe("840 Ko");
+    expect(tailleLisible(13_000_000)).toBe("12,4 Mo");
+    expect(tailleLisible(0)).toBe("");
+  });
+});

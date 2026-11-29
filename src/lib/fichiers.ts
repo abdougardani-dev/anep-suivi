@@ -19,6 +19,21 @@ const TYPES: Record<string, string> = {
   txt: "text/plain",
 };
 
+/** Vrai si le stockage accepte ce type de fichier (d'après l'extension). */
+export const extensionAcceptee = (nom: string) => extensionDe(nom) in TYPES;
+
+/** Liste pour l'attribut « accept » d'un champ fichier. */
+export const EXTENSIONS_ACCEPTEES = Object.keys(TYPES)
+  .map((e) => `.${e}`)
+  .join(",");
+
+/** Taille lisible : « 840 Ko », « 12,4 Mo ». */
+export function tailleLisible(octets: number): string {
+  if (!Number.isFinite(octets) || octets <= 0) return "";
+  if (octets < 1024 * 1024) return `${Math.max(1, Math.round(octets / 1024))} Ko`;
+  return `${(octets / 1024 / 1024).toFixed(1).replace(".", ",")} Mo`;
+}
+
 export function extensionDe(nom: string): string {
   const i = nom.lastIndexOf(".");
   return i < 0 ? "" : nom.slice(i + 1).toLowerCase();

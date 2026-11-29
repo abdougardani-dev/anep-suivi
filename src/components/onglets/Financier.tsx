@@ -2,8 +2,9 @@
 import { Pencil, Plus, Printer, Trash2 } from "lucide-react";
 import { useState } from "react";
 import { formatDate, formatMontant, formatPct, remboursementAvanceCumule, situationFinanciere } from "@/lib/calculs";
-import { modifier, supprimer } from "@/lib/donnees";
+import { modifier, supprimer, supprimerFichier } from "@/lib/donnees";
 import type { Decompte } from "@/lib/types";
+import { BoutonScan } from "../BoutonScan";
 import { FormulaireLigne, type DefChamp } from "../FormulaireLigne";
 import { ImportBpde } from "../ImportBpde";
 import { ParametreDate, ParametreNombre } from "../ParametreMarche";
@@ -157,6 +158,7 @@ export function OngletFinancier({ dossier, recharger }: PropsOnglet) {
                   <td className="num">{d.net_a_payer === null ? "—" : formatMontant(Number(d.net_a_payer))}</td>
                   <td className="num">{formatMontant(cumuls[i])}</td>
                   <td className="whitespace-nowrap text-right">
+                    <BoutonScan table="decomptes" id={d.id} marcheId={marche.id} chemin={d.scan_path ?? null} onChange={recharger} />
                     <a
                       className="btn-icone"
                       href={`/marches/${marche.id}/imprimer?doc=decompte&decompte=${d.id}`}
@@ -176,6 +178,7 @@ export function OngletFinancier({ dossier, recharger }: PropsOnglet) {
                       onClick={async () => {
                         if (confirm(`Supprimer le décompte n° ${d.numero} ?`)) {
                           await supprimer("decomptes", d.id);
+                          await supprimerFichier(d.scan_path);
                           recharger();
                         }
                       }}

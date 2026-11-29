@@ -38,6 +38,7 @@ Tests des calculs : `npm test`.
 | `src/lib/ia.ts` | Fonctions d'IA (prompts, lecture par lots, fusion) et choix du fournisseur |
 | `src/lib/iaOpenRouter.ts`, `src/lib/openrouterModeles.ts` | Appel à OpenRouter, choix des modèles gratuits, lecture des réponses |
 | `src/lib/iaAnthropic.ts` | Appel à Claude (API Anthropic) |
+| `src/components/PiecesJointes.tsx` | Zone « Pièces jointes » affichée sous chaque onglet (table `pieces_jointes`) |
 | `src/lib/fichiers.ts` | Taille maximale, type des fichiers déposés, messages d'erreur du stockage |
 | `src/lib/pdf.ts` | Découpage des PDF longs en lots de 100 pages avant lecture par l'IA |
 | `src/app/api/ia/*` | Routes serveur : paramètres et documents depuis le CPS, documents depuis un attachement, lecture du bordereau, création de modèle, état |
@@ -135,6 +136,15 @@ Chaque document imprimé porte la mention « document de travail, ne vaut pas d�
 
 Onglet **Délais et OS** : chaque ordre de service (démarrage, arrêt, reprise, prolongation) peut porter le scan de l'OS signé ou notifié
 (PDF ou photo), joint à la création dans le formulaire ou ensuite par le trombone de la colonne « Scan ».
+
+## Pièces jointes
+
+Sous **chaque onglet** de la fiche marché, la zone « Pièces jointes » reçoit les scans et fichiers de l'onglet (PDF, photos, Word, Excel ;
+plusieurs fichiers à la fois, bouton ou glisser-déposer) : marché signé et CPS dans l'Aperçu, photos de chantier dans l'État physique,
+bordereau signé dans BPDE et prix, etc. Chaque fichier s'ouvre par lien signé et se supprime depuis la liste.
+
+Un scan par ligne reste disponible là où il désigne un document précis : ordres de service, PV de réunion, attachements, documents à
+fournir, décomptes (onglet Financier), garanties, avenants et réserves.
 
 ## Avenants et réception
 

@@ -37,7 +37,7 @@ const dossier: DossierMarche = {
       ],
     },
   ],
-  documents: [], decomptes: [], garanties: [], avenants: [], reserves: [], activites: [],
+  documents: [], decomptes: [], garanties: [], avenants: [], reserves: [], activites: [], pieces: [], piecesDisponibles: true,
 };
 
 describe("moteur de modèles", () => {

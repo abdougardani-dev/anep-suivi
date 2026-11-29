@@ -12,7 +12,7 @@ export function BoutonScan({
   chemin,
   onChange,
 }: {
-  table: "documents" | "pv_reunions" | "garanties" | "avenants" | "reserves" | "ordres_service";
+  table: "documents" | "pv_reunions" | "garanties" | "avenants" | "reserves" | "ordres_service" | "attachements" | "decomptes";
   id: string;
   marcheId: string;
   chemin: string | null;

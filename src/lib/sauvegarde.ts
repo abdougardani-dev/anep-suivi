@@ -1,7 +1,7 @@
 "use client";
 import { supabaseNavigateur } from "./supabase/client";
 
-const TABLES = ["marches", "avenants", "reserves", "intervenants", "ordres_service", "pv_reunions", "bpde_lignes", "attachements", "attachement_lignes", "documents", "decomptes", "garanties", "modeles"] as const;
+const TABLES = ["marches", "avenants", "reserves", "intervenants", "ordres_service", "pv_reunions", "bpde_lignes", "attachements", "attachement_lignes", "documents", "decomptes", "garanties", "modeles", "pieces_jointes"] as const;
 
 /** Exporte toutes les données de l'utilisateur au format JSON. */
 export async function exporterTout() {
@@ -9,6 +9,8 @@ export async function exporterTout() {
   const contenu: Record<string, unknown[]> = {};
   for (const t of TABLES) {
     const { data, error } = await sb.from(t).select("*");
+    // Table absente (migration non appliquée) : rien à sauvegarder pour elle.
+    if (error && (error.code === "PGRST205" || error.code === "42P01")) continue;
     if (error) throw new Error(error.message);
     contenu[t] = data ?? [];
   }

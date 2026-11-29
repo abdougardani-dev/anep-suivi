@@ -2,9 +2,10 @@
 import { ChevronDown, ChevronRight, FileSpreadsheet, Pencil, Plus, Sparkles, Trash2 } from "lucide-react";
 import { Fragment, useRef, useState } from "react";
 import { formatDate, formatMontant, formatQte, trouverLigneBpde } from "@/lib/calculs";
-import { appelerIA, inserer, supprimer, supabaseClient } from "@/lib/donnees";
+import { appelerIA, inserer, supprimer, supprimerFichier, supabaseClient } from "@/lib/donnees";
 import { lireExcel, type ResultatImport } from "@/lib/excel";
 import { STATUTS_ATTACHEMENT, type Attachement, type PropositionDocument } from "@/lib/types";
+import { BoutonScan } from "../BoutonScan";
 import { FormulaireLigne, type DefChamp } from "../FormulaireLigne";
 import { PropositionsIA } from "../PropositionsIA";
 import { Erreur, Modal, Vide } from "../ui";
@@ -142,6 +143,7 @@ export function OngletAttachements({ dossier, recharger, allerA }: PropsOnglet) 
                         <span className={`rounded-full px-2 py-0.5 text-xs font-medium ${COULEURS[a.statut]}`}>{a.statut}</span>
                       </td>
                       <td className="whitespace-nowrap text-right" onClick={(e) => e.stopPropagation()}>
+                        <BoutonScan table="attachements" id={a.id} marcheId={dossier.marche.id} chemin={a.scan_path ?? null} onChange={recharger} />
                         <button
                           className="btn-icone"
                           title="Importer les prestations (Excel)"
@@ -165,6 +167,7 @@ export function OngletAttachements({ dossier, recharger, allerA }: PropsOnglet) 
                           onClick={async () => {
                             if (confirm(`Supprimer l'attachement n° ${a.numero} et ses lignes ?`)) {
                               await supprimer("attachements", a.id);
+                              await supprimerFichier(a.scan_path);
                               recharger();
                             }
                           }}
