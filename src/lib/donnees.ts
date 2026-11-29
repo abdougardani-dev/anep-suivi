@@ -183,7 +183,7 @@ export function normaliserPourDoublon(s: string) {
 
 let etatIA: Promise<boolean> | null = null;
 
-/** Indique si les fonctions Claude sont activées sur le serveur (clé API renseignée). */
+/** Indique si les fonctions d'IA sont activées sur le serveur (clé OpenRouter ou Anthropic renseignée). */
 export function iaActivee(): Promise<boolean> {
   etatIA ??= fetch("/api/ia/etat")
     .then((r) => (r.ok ? r.json() : { configuree: true })) // session expirée, etc. : l'appel suivant donnera l'erreur exacte
@@ -196,14 +196,14 @@ export function iaActivee(): Promise<boolean> {
 }
 
 export const MESSAGE_IA_INACTIVE =
-  "Fonctions Claude non activées : la variable ANTHROPIC_API_KEY n'est pas renseignée sur le serveur (hébergeur > variables d'environnement, puis redéploiement).";
+  "Fonctions d'IA non activées : renseignez OPENROUTER_API_KEY (modèles gratuits OpenRouter) ou ANTHROPIC_API_KEY sur le serveur (hébergeur > variables d'environnement, puis redéploiement).";
 
-/** À appeler avant d'envoyer un fichier pour analyse : évite un dépôt inutile si Claude n'est pas activé. */
+/** À appeler avant d'envoyer un fichier pour analyse : évite un dépôt inutile si l'IA n'est pas activée. */
 export async function exigerIA() {
   if (!(await iaActivee())) throw new Error(MESSAGE_IA_INACTIVE);
 }
 
-/** Appelle une route Claude et renvoie sa réponse JSON. */
+/** Appelle une route d'IA et renvoie sa réponse JSON. */
 export async function appelerRouteIA<T>(route: string, corps: object): Promise<T> {
   let res: Response;
   try {
@@ -225,7 +225,7 @@ export async function appelerRouteIA<T>(route: string, corps: object): Promise<T
   return json as T;
 }
 
-/** Appelle une route Claude et renvoie les documents proposés. */
+/** Appelle une route d'IA et renvoie les documents proposés. */
 export async function appelerIA(route: "documents-cps" | "documents-attachement", corps: object) {
   const json = await appelerRouteIA<{ documents: import("./types").PropositionDocument[] }>(route, corps);
   return json.documents;

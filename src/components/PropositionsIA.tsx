@@ -4,7 +4,7 @@ import { inserer, normaliserPourDoublon } from "@/lib/donnees";
 import type { DocumentAFournir, PropositionDocument } from "@/lib/types";
 import { Champ, Erreur, Modal } from "./ui";
 
-/** Relecture des documents proposés par Claude : rien n'est ajouté avant validation. */
+/** Relecture des documents proposés par l'IA : rien n'est ajouté avant validation. */
 export function PropositionsIA({
   propositions,
   existants,
@@ -54,7 +54,7 @@ export function PropositionsIA({
   }
 
   return (
-    <Modal titre={`Documents proposés par Claude (${propositions.length})`} ouvert onFermer={onFermer} large>
+    <Modal titre={`Documents proposés par l'IA (${propositions.length})`} ouvert onFermer={onFermer} large>
       <Erreur message={erreur} />
       <p className="mb-3 text-sm text-slate-600">
         Ce sont des suggestions : vérifiez-les au regard du CPS et des pièces du marché. Les documents déjà présents sont décochés.

@@ -40,7 +40,7 @@ const nomFichier = (nom: string) =>
     .replace(/[^\w ().,'-]+/g, "-")
     .slice(0, 100) + ".docx";
 
-/** Création d'un modèle par un agent IA : prompt à copier, ou génération directe par Claude. */
+/** Création d'un modèle par un agent IA : prompt à copier, ou génération directe par l'IA configurée. */
 export function CreerAvecIA({
   initial,
   onFermer,
@@ -60,11 +60,11 @@ export function CreerAvecIA({
   const [resultat, setResultat] = useState<{ modele: ModeleIA; blob: Blob; analyse: Analyse } | null>(null);
   const [nom, setNom] = useState("");
   /** null : état inconnu (vérification en cours) ; false : clé API absente du serveur. */
-  const [claudeActif, setClaudeActif] = useState<boolean | null>(null);
+  const [iaActive, setIaActive] = useState<boolean | null>(null);
 
   useEffect(() => {
     let actif = true;
-    iaActivee().then((ok) => actif && setClaudeActif(ok));
+    iaActivee().then((ok) => actif && setIaActive(ok));
     return () => {
       actif = false;
     };
@@ -90,7 +90,7 @@ export function CreerAvecIA({
       setErreur("Décrivez le document souhaité en une ou deux phrases.");
       return;
     }
-    setEtat("Claude conçoit le modèle…");
+    setEtat("L'IA conçoit le modèle…");
     try {
       const { modele } = await appelerRouteIA<{ modele: ModeleIA }>("modele", { categorie, description, entete: entete || undefined });
       setEtat("Construction du fichier Word…");
@@ -174,11 +174,11 @@ export function CreerAvecIA({
             <button className="btn flex-1" onClick={copier}>
               {copie ? <Check size={15} className="text-bleu-texte" /> : <Copy size={15} />} {copie ? "Prompt copié" : "Copier le prompt"}
             </button>
-            <button className="btn-primaire flex-1" onClick={generer} disabled={!!etat || claudeActif === false}>
-              <Sparkles size={15} className={etat ? "animate-pulse" : ""} /> {etat ?? "Générer avec Claude"}
+            <button className="btn-primaire flex-1" onClick={generer} disabled={!!etat || iaActive === false}>
+              <Sparkles size={15} className={etat ? "animate-pulse" : ""} /> {etat ?? "Générer avec l'IA"}
             </button>
           </div>
-          {claudeActif === false && (
+          {iaActive === false && (
             <p className="rounded-2xl border border-bleu/30 bg-bleu-pale px-3 py-2 text-xs text-bleu-texte">
               {MESSAGE_IA_INACTIVE} En attendant, « Copier le prompt » reste utilisable avec l&apos;agent IA de votre choix.
             </p>
@@ -189,7 +189,7 @@ export function CreerAvecIA({
           {voirPrompt && <textarea className="champ font-mono text-xs" rows={12} readOnly value={prompt} onFocus={(e) => e.target.select()} />}
           <p className="text-xs text-slate-500">
             « Copier le prompt » : à coller dans l&apos;agent IA de votre choix (Claude, Copilot dans Word…), puis déposez le fichier .docx obtenu
-            dans la bibliothèque. « Générer avec Claude » : le modèle est créé ici, sans quitter l&apos;application.
+            dans la bibliothèque. « Générer avec l&apos;IA » : le modèle est créé ici, sans quitter l&apos;application.
           </p>
         </div>
 

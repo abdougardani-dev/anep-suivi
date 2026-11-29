@@ -53,7 +53,7 @@ export function OngletAttachements({ dossier, recharger, allerA }: PropsOnglet) 
       return;
     }
     setErreur(null);
-    setAnalyse(`Claude analyse les ${lignes.length} prestation(s) de l'attachement n° ${att.numero}…`);
+    setAnalyse(`L'IA analyse les ${lignes.length} prestation(s) de l'attachement n° ${att.numero}…`);
     try {
       const vues = new Set<string>();
       const prestations = lignes
@@ -153,7 +153,7 @@ export function OngletAttachements({ dossier, recharger, allerA }: PropsOnglet) 
                         >
                           <FileSpreadsheet size={15} />
                         </button>
-                        <button className="btn-icone" title="Documents requis par ces prestations (Claude)" aria-label="Documents requis" onClick={() => demanderDocuments(a)} disabled={!!analyse}>
+                        <button className="btn-icone" title="Documents requis par ces prestations (IA)" aria-label="Documents requis" onClick={() => demanderDocuments(a)} disabled={!!analyse}>
                           <Sparkles size={15} />
                         </button>
                         <button className="btn-icone" aria-label="Modifier" onClick={() => setEdite(a)}>

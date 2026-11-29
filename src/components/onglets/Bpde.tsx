@@ -67,7 +67,7 @@ export function OngletBpde({ dossier, recharger }: PropsOnglet) {
 
       {bpde.length === 0 ? (
         <Vide>
-          Importez le BPDE (Excel avec les colonnes N°, désignation, unité, quantité, prix unitaire ; ou PDF, scan, photo du bordereau lus par Claude) ou saisissez
+          Importez le BPDE (Excel avec les colonnes N°, désignation, unité, quantité, prix unitaire ; ou PDF, scan, photo du bordereau lus par l&apos;IA) ou saisissez
           les lignes.
         </Vide>
       ) : (

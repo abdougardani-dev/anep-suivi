@@ -5,7 +5,7 @@ attachements, documents à fournir, BPDE, état physique, décomptes, révision 
 
 - **Front** : Next.js 16 (App Router, React 19, Tailwind CSS 4)
 - **Base de données, authentification, fichiers** : Supabase (Postgres + RLS, Auth, Storage)
-- **Assistance documentaire** : Claude (API Anthropic), appelé uniquement côté serveur
+- **Assistance documentaire** : IA appelée uniquement côté serveur — OpenRouter (modèles gratuits) ou Claude (API Anthropic)
 
 ## Mise en route
 
@@ -35,9 +35,11 @@ Tests des calculs : `npm test`.
 | `src/lib/calculs.ts` | Moteur de calcul pur et testé : délais, BPDE, rapprochement, état physique, décompte, K, retenue |
 | `src/lib/donnees.ts` | Accès Supabase côté navigateur (lecture d'un dossier, CRUD, fichiers) |
 | `src/lib/excel.ts` | Lecture des fichiers Excel (BPDE, attachements) avec détection des en-têtes |
-| `src/lib/ia.ts` | Appel à Claude (sortie structurée validée par Zod) |
+| `src/lib/ia.ts` | Fonctions d'IA (prompts, lecture par lots, fusion) et choix du fournisseur |
+| `src/lib/iaOpenRouter.ts`, `src/lib/openrouterModeles.ts` | Appel à OpenRouter, choix des modèles gratuits, lecture des réponses |
+| `src/lib/iaAnthropic.ts` | Appel à Claude (API Anthropic) |
 | `src/lib/fichiers.ts` | Taille maximale, type des fichiers déposés, messages d'erreur du stockage |
-| `src/lib/pdf.ts` | Découpage des PDF longs en lots de 100 pages avant lecture par Claude |
+| `src/lib/pdf.ts` | Découpage des PDF longs en lots de 100 pages avant lecture par l'IA |
 | `src/app/api/ia/*` | Routes serveur : paramètres et documents depuis le CPS, documents depuis un attachement, lecture du bordereau, création de modèle, état |
 | `src/components/onglets/*` | Les dix onglets de la fiche marché |
 | `supabase/migrations/` | Schéma SQL, RLS, triggers, stockage |
@@ -71,7 +73,7 @@ L'application ne connaît ni votre CPS, ni la version du CCAG-T applicable, ni v
 - autres déductions (frais, sanctions diverses) **non calculées** ;
 - les résultats sont une aide à la préparation et au contrôle, **pas un décompte officiel**.
 
-### Fonctions Claude
+### Fonctions d'IA
 
 - **Paramètres du CPS** (bouton dans la fiche marché) : propose délai, TVA, retenue et plafond, taux, plafond et base des pénalités,
   avance et seuils de remboursement, délai de garantie, indices de révision. Chaque valeur est accompagnée de l'article et d'une citation
@@ -79,18 +81,40 @@ L'application ne connaît ni votre CPS, ni la version du CCAG-T applicable, ni v
 - **Depuis un attachement** : propose, par type de prestation, les documents à fournir (fiches techniques, méthodologies,
   PV d'essais, agréments, garanties…).
 - **Depuis le CPS** (PDF, Word .docx ou texte) : propose un document par exigence technique, avec l'article du CPS quand il est
-  identifiable. Les PDF sont lus directement par Claude, y compris les PDF scannés (jusqu'à 50 Mo par défaut).
+  identifiable. Les PDF sont lus directement par l'IA (jusqu'à 50 Mo par défaut ; PDF scannés : voir « Fournisseur d'IA »).
   Un PDF de plus de 100 pages est lu par lots de 100 pages, puis les résultats sont fusionnés (600 pages au maximum).
   Le CPS est supprimé du stockage après analyse.
 - **Bordereau des prix** (onglet BPDE) : un classeur Excel est lu directement ; un PDF, un scan ou une photo du bordereau est
-  transcrit par Claude (numéro, désignation, unité, quantité, prix unitaire, prix total). Les lignes dont le prix total écrit
+  transcrit par l'IA (numéro, désignation, unité, quantité, prix unitaire, prix total). Les lignes dont le prix total écrit
   diffère de quantité × prix unitaire sont signalées en rouge dans l'aperçu. Si les colonnes d'un classeur ne sont pas reconnues,
-  sa lecture par Claude est proposée. Le fichier n'est pas conservé.
+  sa lecture par l'IA est proposée. Le fichier n'est pas conservé.
 
 Rien n'est ajouté sans validation : la liste proposée est relue et cochée avant import. Ce sont des suggestions, à contrôler.
 Une lecture de scan peut comporter des erreurs de chiffres : le bordereau importé est à pointer sur le document signé.
 
-Ces fonctions nécessitent la variable `ANTHROPIC_API_KEY` côté serveur ; sans elle, l'interface l'indique avant tout envoi de fichier.
+Ces fonctions nécessitent une clé d'IA côté serveur (`OPENROUTER_API_KEY` ou `ANTHROPIC_API_KEY`) ; sans elle, l'interface l'indique
+avant tout envoi de fichier.
+
+### Fournisseur d'IA
+
+| Variable | Rôle |
+|---|---|
+| `OPENROUTER_API_KEY` | Clé [OpenRouter](https://openrouter.ai) : active les fonctions d'IA sur les **modèles gratuits** |
+| `OPENROUTER_MODELES` | Facultatif : modèles à essayer dans l'ordre, séparés par des virgules (ex. `fournisseur/modele:free,openrouter/free`). Par défaut, les deux meilleurs modèles `:free` du catalogue du moment, puis le routeur `openrouter/free` |
+| `OPENROUTER_MOTEUR_PDF` | Facultatif : `cloudflare-ai` (défaut, gratuit, lit le texte du PDF), `mistral-ocr` (payant, lit les scans) ou `native` |
+| `ANTHROPIC_API_KEY` | Clé Anthropic : Claude lit directement les PDF scannés |
+| `IA_FOURNISSEUR` | Facultatif : `openrouter` ou `anthropic` si les deux clés sont présentes (OpenRouter par défaut) |
+
+Avec les modèles gratuits d'OpenRouter :
+
+- **quotas** : 20 requêtes par minute et 50 par jour ; 1000 par jour une fois 10 $ de crédits achetés sur le compte.
+  Un PDF de plus de 100 pages compte une requête par lot de 100 pages ;
+- **PDF scannés** : le moteur gratuit ne lit que les PDF contenant du texte. Pour un scan : photos des pages (JPEG, PNG) pour un
+  bordereau, ou `OPENROUTER_MOTEUR_PDF=mistral-ocr` (payant, facturé à la page par OpenRouter, crédits nécessaires) ;
+- **confidentialité** : les fournisseurs de modèles gratuits peuvent conserver les contenus envoyés ou les réutiliser pour
+  l'entraînement (réglage dans openrouter.ai > Settings > Privacy). À apprécier avant d'y envoyer un CPS ou un bordereau ;
+- **fiabilité** : les modèles gratuits changent souvent et sont moins précis sur les chiffres ; la relecture des valeurs proposées
+  reste indispensable. Aucun modèle payant n'est appelé tant que `OPENROUTER_MODELES` ne désigne que des modèles `:free`.
 
 ### Taille des fichiers
 
@@ -153,7 +177,7 @@ Bouton **Créer avec l'IA** (page Modèles) ou icône ✦ sur un modèle existan
 
 - **Copier le prompt** : prompt complet (besoin décrit, syntaxe des balises, catalogue des données, règles de rédaction)
   à coller dans l'agent IA de votre choix ; le fichier .docx obtenu se dépose ensuite dans la bibliothèque ;
-- **Générer avec Claude** : Claude conçoit la structure du document (route `/api/ia/modele`, sortie structurée),
+- **Générer avec l'IA** : l'IA conçoit la structure du document (route `/api/ia/modele`, sortie structurée),
   l'application construit le .docx, l'analyse et l'ajoute à la bibliothèque après relecture.
 
 Le prompt interdit d'inventer des références juridiques (champs à saisir à la place) et impose la mention
@@ -175,5 +199,5 @@ Les scans (PDF, photos) sont dans le bucket privé `scans`, ouverts par lien sig
 
 ## Déploiement
 
-Sur Vercel : importez le dépôt, renseignez les trois variables d'environnement. Les routes Claude déclarent
+Sur Vercel : importez le dépôt, renseignez les variables d'environnement (Supabase et clé d'IA). Les routes d'IA déclarent
 `maxDuration = 300` (analyse d'un CPS long) : vérifiez que votre offre l'autorise.
