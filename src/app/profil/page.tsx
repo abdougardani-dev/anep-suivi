@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { CLASSE_PAGE, EnTete } from "@/components/EnTete";
+import { FormulaireMotDePasse } from "@/components/FormulaireMotDePasse";
 import { Champ, Erreur } from "@/components/ui";
 import { formatDate } from "@/lib/calculs";
 import { CHAMPS_PROFIL, initialesDe, lireProfil, messageAuth, type Profil } from "@/lib/profil";
@@ -186,53 +187,12 @@ export default function PageProfil() {
 }
 
 function MotDePasse() {
-  const [nouveau, setNouveau] = useState("");
-  const [confirmation, setConfirmation] = useState("");
-  const [erreur, setErreur] = useState<string | null>(null);
-  const [info, setInfo] = useState<string | null>(null);
-  const [envoi, setEnvoi] = useState(false);
-
-  async function changer(e: React.FormEvent) {
-    e.preventDefault();
-    setErreur(null);
-    setInfo(null);
-    if (nouveau !== confirmation) {
-      setErreur("Les deux mots de passe ne sont pas identiques.");
-      return;
-    }
-    setEnvoi(true);
-    try {
-      const { error } = await supabaseNavigateur().auth.updateUser({ password: nouveau });
-      if (error) throw error;
-      setNouveau("");
-      setConfirmation("");
-      setInfo("Mot de passe modifié.");
-    } catch (err) {
-      setErreur(messageAuth(err instanceof Error ? err.message : String(err)));
-    } finally {
-      setEnvoi(false);
-    }
-  }
-
   return (
     <section className="carte p-5 sm:p-6" aria-labelledby="titre-mdp">
       <h2 id="titre-mdp" className="mb-3 flex items-center gap-2 font-semibold">
         <KeyRound size={16} /> Mot de passe
       </h2>
-      <Erreur message={erreur} />
-      <Confirmation message={info} />
-      <form onSubmit={changer} className="space-y-3">
-        <Champ label="Nouveau mot de passe">
-          <input className="champ" type="password" autoComplete="new-password" minLength={8} required value={nouveau} onChange={(e) => setNouveau(e.target.value)} />
-        </Champ>
-        <Champ label="Confirmer le nouveau mot de passe">
-          <input className="champ" type="password" autoComplete="new-password" minLength={8} required value={confirmation} onChange={(e) => setConfirmation(e.target.value)} />
-        </Champ>
-        <p className="text-xs text-slate-500">8 caractères au minimum.</p>
-        <button className="btn" disabled={envoi || !nouveau}>
-          {envoi ? "Modification…" : "Changer le mot de passe"}
-        </button>
-      </form>
+      <FormulaireMotDePasse />
     </section>
   );
 }

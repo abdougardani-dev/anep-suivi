@@ -1,13 +1,6 @@
-import { NextResponse } from "next/server";
-import { supabaseServeur } from "@/lib/supabase/server";
+import { retourAuth } from "@/lib/supabase/retour";
 
-/** Retour du lien de confirmation d'e-mail : échange le code contre une session. */
+/** Retour du lien de confirmation d'e-mail : ouvre la session et mène à l'accueil. */
 export async function GET(request: Request) {
-  const url = new URL(request.url);
-  const code = url.searchParams.get("code");
-  if (code) {
-    const supabase = await supabaseServeur();
-    await supabase.auth.exchangeCodeForSession(code);
-  }
-  return NextResponse.redirect(new URL("/", url.origin));
+  return retourAuth(request, "/");
 }

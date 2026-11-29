@@ -74,6 +74,8 @@ export function messageAuth(message: string): string {
   if (/weak|pwned|easy to guess/i.test(message)) return "Mot de passe trop faible : choisissez-en un plus long, avec lettres, chiffres et symboles.";
   if (/reauthenticat|recent login|nonce/i.test(message)) return "Par sécurité, reconnectez-vous puis recommencez le changement de mot de passe.";
   if (/session.*(missing|expired)|jwt|not authenticated/i.test(message)) return "Session expirée, reconnectez-vous.";
-  if (/rate limit|too many/i.test(message)) return "Trop de tentatives : patientez quelques minutes.";
+  if (/rate limit|too many|only request this after/i.test(message)) return "Trop de demandes : patientez quelques minutes avant de recommencer.";
+  if (/email.*not confirmed/i.test(message)) return "Adresse e-mail non confirmée : ouvrez le lien de confirmation reçu à l'inscription.";
+  if (/invalid.*email|unable to validate email/i.test(message)) return "Adresse e-mail invalide.";
   return message;
 }

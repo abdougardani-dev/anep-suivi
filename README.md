@@ -15,8 +15,9 @@ attachements, documents à fournir, BPDE, état physique, décomptes, révision 
    Le script crée les tables, la sécurité par ligne (chaque utilisateur ne voit que ses données), le journal d'activité
    et le bucket privé `scans` (modèles de documents). **Après chaque mise à jour de l'application, appliquez les nouveaux fichiers**
    de `supabase/migrations/` : sans cela, les fonctions ajoutées affichent « Base de données à mettre à jour ».
-3. Dans Supabase > Authentication > URL Configuration, ajoutez `http://localhost:3000/auth/callback`
-   (et l'URL de production) aux « Redirect URLs ».
+3. Dans Supabase > Authentication > URL Configuration, ajoutez aux « Redirect URLs » `http://localhost:3000/auth/callback` et
+   `http://localhost:3000/auth/recuperation` (et les mêmes adresses pour l'URL de production, ou `https://votre-site/auth/**`).
+   La première sert à la confirmation de l'adresse e-mail, la seconde au lien « Mot de passe oublié ».
 4. Copiez `.env.example` en `.env.local` et renseignez les clés.
 5. Lancez :
 
@@ -206,6 +207,16 @@ rouge `#CE6969` réservé aux alertes, police Outfit (proche de Lufga, police co
 si vous disposez d'une licence). Cartes arrondies translucides, navigation en pilules, boutons ronds.
 Mobile : barre de navigation en bas d'écran, onglets défilants, fenêtres en feuilles montant du bas, tableaux défilant
 horizontalement dans leur carte.
+
+## Mot de passe oublié
+
+Page de connexion > **Mot de passe oublié ?** : un lien est envoyé à l'adresse saisie (même message que le compte existe ou non).
+Le lien ouvre la page « Nouveau mot de passe », puis l'application. Deux réglages Supabase conditionnent son fonctionnement :
+l'adresse `/auth/recuperation` dans les « Redirect URLs » (voir Mise en route) et l'envoi d'e-mails (le service d'envoi intégré de
+Supabase est limité à quelques messages par heure ; au-delà, configurez un SMTP dans Authentication > Emails).
+Le lien par défaut doit être ouvert dans le navigateur d'où la demande a été faite. Pour un lien valable depuis n'importe quel
+appareil, remplacez l'adresse du modèle « Reset Password » par
+`{{ .SiteURL }}/auth/recuperation?token_hash={{ .TokenHash }}&type=recovery`.
 
 ## Profil
 
