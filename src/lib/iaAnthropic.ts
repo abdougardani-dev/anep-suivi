@@ -1,13 +1,10 @@
 import "server-only";
-import Anthropic, { toFile } from "@anthropic-ai/sdk";
+import Anthropic from "@anthropic-ai/sdk";
 import { betaZodOutputFormat } from "@anthropic-ai/sdk/helpers/beta/zod";
 import { z } from "zod";
 import { ErreurIA, type ContenuSource, type Effort } from "./iaCommun";
 
 const MODELE = "claude-opus-5-5";
-
-/** Au-delà de cette taille, le PDF passe par l'API Files (référence par identifiant) plutôt que dans le corps de la requête. */
-const SEUIL_API_FILES = 20 * 1024 * 1024;
 
 export const anthropicConfigure = () => Boolean(process.env.ANTHROPIC_API_KEY || process.env.ANTHROPIC_AUTH_TOKEN);
 
@@ -20,7 +17,7 @@ function traduireErreur(e: unknown): unknown {
   if (e instanceof Anthropic.BadRequestError) return new ErreurIA(`Requête refusée par l'API Claude : ${e.message}`, 400);
   if (e instanceof Anthropic.APIConnectionError) return new ErreurIA("Connexion à l'API Claude interrompue, réessayez", 504);
   if (e instanceof Anthropic.APIError) {
-    if (e.status === 413) return new ErreurIA("Document trop volumineux pour l'API Claude : réduisez la résolution du scan ou découpez-le", 413);
+    if (e.status === 413) return new ErreurIA("Contenu trop volumineux pour l'API Claude : scannez moins de pages à la fois", 413);
     return new ErreurIA(`Erreur de l'API Claude (${e.status ?? "?"})`, 502);
   }
   return e;
@@ -36,26 +33,13 @@ export async function appelerAnthropic<S extends z.ZodType>(
 ): Promise<z.infer<S>> {
   if (!anthropicConfigure()) throw new ErreurIA("Clé ANTHROPIC_API_KEY non configurée sur le serveur", 500);
   const client = new Anthropic();
-  let fichierId: string | null = null;
 
   try {
-    let bloc: Anthropic.Beta.BetaContentBlockParam | null = null;
-    if (source?.type === "pdf") {
-      if (source.octets.byteLength > SEUIL_API_FILES) {
-        const depose = await client.files.upload({ file: await toFile(source.octets, "document.pdf", { type: "application/pdf" }) });
-        fichierId = depose.id;
-        bloc = { type: "document", title: source.titre, source: { type: "file", file_id: depose.id } };
-      } else {
-        bloc = {
-          type: "document",
-          title: source.titre,
-          source: { type: "base64", media_type: "application/pdf", data: Buffer.from(source.octets).toString("base64") },
-        };
-      }
-    } else if (source?.type === "image") {
-      bloc = { type: "image", source: { type: "base64", media_type: source.mediaType, data: source.base64 } };
+    const blocs: Anthropic.Beta.BetaContentBlockParam[] = [];
+    if (source?.type === "images") {
+      for (const i of source.images) blocs.push({ type: "image", source: { type: "base64", media_type: i.mediaType, data: i.base64 } });
     } else if (source?.type === "texte") {
-      bloc = { type: "document", title: source.titre, source: { type: "text", media_type: "text/plain", data: source.texte } };
+      blocs.push({ type: "document", title: source.titre, source: { type: "text", media_type: "text/plain", data: source.texte } });
     }
 
     // Flux : une analyse longue ne bute pas sur un délai HTTP ; finalMessage() renvoie la réponse complète.
@@ -67,7 +51,7 @@ export async function appelerAnthropic<S extends z.ZodType>(
         fallbacks: "default",
         system: systeme,
         output_config: { effort, format: betaZodOutputFormat(schema) },
-        messages: [{ role: "user", content: bloc ? [bloc, { type: "text", text: consigne }] : [{ type: "text", text: consigne }] }],
+        messages: [{ role: "user", content: [...blocs, { type: "text", text: consigne }] }],
       })
       .finalMessage();
 
@@ -78,7 +62,5 @@ export async function appelerAnthropic<S extends z.ZodType>(
     return sortie as z.infer<S>;
   } catch (e) {
     throw traduireErreur(e);
-  } finally {
-    if (fichierId) await client.files.delete(fichierId).catch(() => undefined);
   }
 }

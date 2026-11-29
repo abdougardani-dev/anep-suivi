@@ -3,6 +3,7 @@ import { Pencil, Plus, Trash2 } from "lucide-react";
 import { useState } from "react";
 import { aujourdhuiUtc, calculerDelais, calculerPenalites, dateEffetOS, formatDate, formatMontant } from "@/lib/calculs";
 import { modifier, supprimer, supprimerFichier } from "@/lib/donnees";
+import { CONSERVER_FICHIERS } from "@/lib/fichiers";
 import { BASES_PENALITE, TYPES_OS, type OrdreService } from "@/lib/types";
 import { BoutonScan } from "../BoutonScan";
 import { FormulaireLigne, type DefChamp } from "../FormulaireLigne";
@@ -34,6 +35,7 @@ export function OngletDelais({ dossier, recharger }: PropsOnglet) {
   const d = calculerDelais(dossier.marche, dossier.ordres, auj);
   const pen = calculerPenalites(dossier.marche, d, auj);
   const m = dossier.marche;
+  const colonneScan = CONSERVER_FICHIERS || dossier.ordres.some((o) => o.scan_path);
   const ordres = [...dossier.ordres].sort((a, b) => (dateEffetOS(a)?.getTime() ?? 0) - (dateEffetOS(b)?.getTime() ?? 0));
 
   return (
@@ -72,7 +74,7 @@ export function OngletDelais({ dossier, recharger }: PropsOnglet) {
         </div>
         {ordres.length === 0 ? (
           <div className="p-4">
-            <Vide>Enregistrez l&apos;OS de démarrage, puis les OS d&apos;arrêt, de reprise et de prolongation, avec le scan de chaque OS notifié.</Vide>
+            <Vide>Enregistrez l&apos;OS de démarrage, puis les OS d&apos;arrêt, de reprise et de prolongation : chaque OS peut être scanné pour remplir sa fiche.</Vide>
           </div>
         ) : (
           <table className="tableau">
@@ -84,7 +86,7 @@ export function OngletDelais({ dossier, recharger }: PropsOnglet) {
                 <th>Notification</th>
                 <th className="num">Jours supp.</th>
                 <th>Objet</th>
-                <th>Scan</th>
+                {colonneScan && <th>Scan</th>}
                 <th />
               </tr>
             </thead>
@@ -99,9 +101,11 @@ export function OngletDelais({ dossier, recharger }: PropsOnglet) {
                   <td>{formatDate(o.date_notification)}</td>
                   <td className="num">{o.jours_supplementaires || "—"}</td>
                   <td className="max-w-md text-slate-600">{o.objet}</td>
-                  <td className="whitespace-nowrap">
-                    <BoutonScan table="ordres_service" id={o.id} marcheId={dossier.marche.id} chemin={o.scan_path ?? null} onChange={recharger} />
-                  </td>
+                  {colonneScan && (
+                    <td className="whitespace-nowrap">
+                      <BoutonScan table="ordres_service" id={o.id} marcheId={dossier.marche.id} chemin={o.scan_path ?? null} onChange={recharger} />
+                    </td>
+                  )}
                   <td className="whitespace-nowrap text-right">
                     <button className="btn-icone" aria-label="Modifier" onClick={() => setEdite(o)}>
                       <Pencil size={15} />
@@ -193,6 +197,7 @@ export function OngletDelais({ dossier, recharger }: PropsOnglet) {
           initial={edite}
           onFermer={() => setEdite(null)}
           onEnregistre={recharger}
+          scan={{ document: "ordre de service" }}
           avant={(v) => {
             if (!v.date_emission) throw new Error("La date d'effet est obligatoire");
             return v;

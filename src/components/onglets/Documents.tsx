@@ -2,7 +2,8 @@
 import { FileSearch, Pencil, Plus, Sparkles, Trash2 } from "lucide-react";
 import { useMemo, useRef, useState } from "react";
 import { aujourdhuiUtc, documentEnRetard, formatDate } from "@/lib/calculs";
-import { appelerIA, exigerIA, modifier, supprimer, supprimerFichier, televerser } from "@/lib/donnees";
+import { modifier, normaliserPourDoublon, supprimer, supprimerFichier } from "@/lib/donnees";
+import { FORMATS_SCAN, scanner } from "@/lib/scan";
 import { STATUTS_DOCUMENT, type DocumentAFournir, type PropositionDocument, type StatutDocument } from "@/lib/types";
 import { BoutonScan } from "../BoutonScan";
 import { FormulaireLigne, type DefChamp } from "../FormulaireLigne";
@@ -39,23 +40,22 @@ export function OngletDocuments({ dossier, recharger }: PropsOnglet) {
   const compte = (s: StatutDocument) => dossier.documents.filter((d) => d.statut === s).length;
   const nbRetard = dossier.documents.filter((d) => documentEnRetard(d, auj)).length;
 
-  async function importerCps(f: File) {
+  async function importerCps(fichiers: File[]) {
     setErreur(null);
-    const ext = f.name.toLowerCase().split(".").pop();
-    if (!["pdf", "docx", "txt"].includes(ext ?? "")) {
-      setErreur("Format non pris en charge : PDF, Word (.docx) ou texte. Les anciens fichiers .doc doivent être enregistrés en .docx.");
-      return;
-    }
     try {
-      await exigerIA();
-      setAnalyse("Envoi du CPS…");
-      const chemin = await televerser(dossier.marche.id, "cps", f);
-      setAnalyse("L'IA lit le CPS et recense les documents exigés… (jusqu'à quelques minutes)");
-      try {
-        setPropositions(await appelerIA("documents-cps", { marcheId: dossier.marche.id, chemin }));
-      } finally {
-        await supprimerFichier(chemin); // le CPS n'est pas conservé
-      }
+      // Le CPS est lu par parties (texte, ou pages scannées) ; il n'est ni déposé ni conservé.
+      const lots = await scanner<{ documents: PropositionDocument[] }>("documents-cps", { marcheId: dossier.marche.id }, fichiers, setAnalyse);
+      const vus = new Set<string>();
+      setPropositions(
+        lots
+          .flatMap((l) => l.documents)
+          .filter((d) => {
+            const cle = normaliserPourDoublon(`${d.nom} ${d.prestation}`);
+            if (vus.has(cle)) return false;
+            vus.add(cle);
+            return true;
+          }),
+      );
     } catch (e) {
       setErreur(e instanceof Error ? e.message : String(e));
     } finally {
@@ -91,18 +91,19 @@ export function OngletDocuments({ dossier, recharger }: PropsOnglet) {
           </FiltreBouton>
         </div>
         <div className="ml-auto flex gap-2">
-          <button className="btn" onClick={() => entreeCps.current?.click()} disabled={!!analyse} title="PDF, Word (.docx) ou texte">
-            <FileSearch size={15} /> Importer le CPS
+          <button className="btn" onClick={() => entreeCps.current?.click()} disabled={!!analyse} title="Photo, PDF, Word (.docx) ou texte : le CPS est lu, pas conservé">
+            <FileSearch size={15} /> Scanner le CPS
           </button>
           <input
             ref={entreeCps}
             type="file"
-            accept=".pdf,.docx,.txt"
+            multiple
+            accept={FORMATS_SCAN}
             hidden
             onChange={(e) => {
-              const f = e.target.files?.[0];
+              const f = [...(e.target.files ?? [])];
               e.target.value = "";
-              if (f) importerCps(f);
+              if (f.length) importerCps(f);
             }}
           />
           <button className="btn-primaire" onClick={() => setEdite({})}>
@@ -115,7 +116,7 @@ export function OngletDocuments({ dossier, recharger }: PropsOnglet) {
         <Vide>
           {dossier.documents.length
             ? "Aucun document pour ce filtre."
-            : "Aucun document. Importez le CPS pour générer la liste, ou demandez les documents depuis un attachement."}
+            : "Aucun document. Scannez le CPS pour générer la liste, ou demandez les documents depuis un attachement."}
         </Vide>
       ) : (
         <div className="carte overflow-x-auto">
@@ -188,6 +189,7 @@ export function OngletDocuments({ dossier, recharger }: PropsOnglet) {
           titre={edite.id ? "Modifier le document" : "Nouveau document à fournir"}
           table="documents"
           champs={CHAMPS}
+          scan={{ document: "document remis par l'entreprise (fiche technique, PV d'essai, note de calcul…)" }}
           marcheId={dossier.marche.id}
           initial={{ responsable: "Entreprise", ...edite }}
           onFermer={() => setEdite(null)}

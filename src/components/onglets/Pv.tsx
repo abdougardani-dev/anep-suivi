@@ -81,6 +81,7 @@ export function OngletPv({ dossier, recharger }: PropsOnglet) {
           titre={edite.id ? "Modifier le PV" : "Nouveau PV de réunion"}
           table="pv_reunions"
           champs={CHAMPS}
+          scan={{ document: "procès-verbal de réunion de chantier" }}
           marcheId={dossier.marche.id}
           initial={edite}
           onFermer={() => setEdite(null)}

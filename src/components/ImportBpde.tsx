@@ -2,40 +2,18 @@
 import { FileSpreadsheet, Sparkles } from "lucide-react";
 import { useRef, useState } from "react";
 import { formatMontant, formatQte } from "@/lib/calculs";
-import { appelerRouteIA, exigerIA, inserer, supprimerFichier, supprimerParMarche, televerser } from "@/lib/donnees";
-import { excelEnTexte, lireExcel, type LigneImportee, type ResultatImport } from "@/lib/excel";
+import { inserer, supprimerParMarche } from "@/lib/donnees";
+import { lireExcel, type LigneImportee, type ResultatImport } from "@/lib/excel";
 import { extensionDe } from "@/lib/fichiers";
-import type { BpdeIA } from "@/lib/schemasIA";
+import { FORMATS_SCAN } from "@/lib/scan";
+import { lireTableauScanne } from "@/lib/scanTableau";
 import { Erreur, Modal } from "./ui";
 
 const TABLEURS = ["xlsx", "xls", "xlsm", "csv", "ods"];
-const SCANS = ["pdf", "jpg", "jpeg", "png", "webp"];
-
 /** Écart entre le prix total écrit sur le bordereau et quantité × prix unitaire (erreur de lecture ou de calcul d'origine). */
 function ecartMontant(l: LigneImportee): boolean {
   if (l.montant === null || l.prix_unitaire === null) return false;
   return Math.abs(l.montant - Math.round(l.quantite * l.prix_unitaire * 100) / 100) > 0.011;
-}
-
-function depuisIA(b: BpdeIA): ResultatImport {
-  const sansQuantite = b.lignes.filter((l) => l.quantite === null).length;
-  return {
-    lignes: b.lignes.map((l) => ({
-      numero: l.numero.trim(),
-      designation: l.designation.trim(),
-      unite: l.unite.trim(),
-      quantite: l.quantite ?? 0,
-      prix_unitaire: l.prix_unitaire,
-      montant: l.montant,
-    })),
-    feuille: "",
-    colonnes: { numero: "N°", unite: "U", prix_unitaire: "PU" },
-    avertissements: [
-      "Lecture par l'IA : contrôlez chaque ligne par rapport au bordereau signé avant d'importer.",
-      ...(sansQuantite ? [`${sansQuantite} ligne(s) sans quantité lisible : quantité mise à 0, à corriger.`] : []),
-      ...b.remarques,
-    ],
-  };
 }
 
 /** Bouton + aperçu d'import du BPDE (remplace le BPDE existant) : Excel lu directement ; PDF, scan ou photo lus par l'IA. */
@@ -50,28 +28,12 @@ export function ImportBpde({ marcheId, nbExistant, onImporte }: { marcheId: stri
 
   const vide = (): ResultatImport => ({ lignes: [], feuille: "", colonnes: {}, avertissements: [] });
 
-  async function lireAvecIA(f: File, tableur: boolean) {
+  /** Bordereau scanné (photos, PDF) ou classeur aux colonnes non reconnues : lu par l'IA, sans être déposé ni conservé. */
+  async function lireAvecIA(fichiers: File[]) {
     setErreur(null);
     setSecours(null);
     try {
-      await exigerIA();
-      let bpde: BpdeIA;
-      if (tableur) {
-        setEtat("L'IA lit le classeur…");
-        bpde = await appelerRouteIA<BpdeIA>("bpde", { marcheId, texte: await excelEnTexte(f), nom: f.name });
-      } else {
-        setEtat("Envoi du bordereau…");
-        const chemin = await televerser(marcheId, "bpde", f);
-        setEtat("L'IA lit le bordereau… (jusqu'à quelques minutes)");
-        try {
-          bpde = await appelerRouteIA<BpdeIA>("bpde", { marcheId, chemin });
-        } finally {
-          await supprimerFichier(chemin); // le fichier n'est pas conservé
-        }
-      }
-      const lu = depuisIA(bpde);
-      if (!lu.lignes.length) setErreur(bpde.remarques[0] ?? "Aucune ligne de prix trouvée dans ce document.");
-      setRes(lu);
+      setRes(await lireTableauScanne(marcheId, "bpde", fichiers, setEtat));
     } catch (e) {
       setErreur(e instanceof Error ? e.message : String(e));
       setRes(vide());
@@ -80,16 +42,11 @@ export function ImportBpde({ marcheId, nbExistant, onImporte }: { marcheId: stri
     }
   }
 
-  async function ouvrir(f: File) {
+  async function ouvrir(fichiers: File[]) {
     setErreur(null);
     setSecours(null);
-    const ext = extensionDe(f.name);
-    if (SCANS.includes(ext)) return lireAvecIA(f, false);
-    if (!TABLEURS.includes(ext)) {
-      setErreur("Format non pris en charge : Excel (.xlsx, .xls, .csv), PDF ou photo (JPEG, PNG, WebP).");
-      setRes(vide());
-      return;
-    }
+    const f = fichiers[0];
+    if (fichiers.length > 1 || !TABLEURS.includes(extensionDe(f.name))) return lireAvecIA(fichiers);
     try {
       setRes(await lireExcel(f));
     } catch (err) {
@@ -132,18 +89,19 @@ export function ImportBpde({ marcheId, nbExistant, onImporte }: { marcheId: stri
 
   return (
     <>
-      <button className="btn" onClick={() => entree.current?.click()} disabled={!!etat} title="Excel, PDF, scan ou photo du bordereau des prix">
-        {etat ? <Sparkles size={15} className="animate-pulse" /> : <FileSpreadsheet size={15} />} {etat ?? "Importer le BPDE (Excel, PDF, scan)"}
+      <button className="btn" onClick={() => entree.current?.click()} disabled={!!etat} title="Excel, ou scan du bordereau (photo, PDF) : le fichier est lu, pas conservé">
+        {etat ? <Sparkles size={15} className="animate-pulse" /> : <FileSpreadsheet size={15} />} {etat ?? "Importer ou scanner le BPDE"}
       </button>
       <input
         ref={entree}
         type="file"
-        accept=".xlsx,.xls,.xlsm,.csv,.ods,.pdf,.jpg,.jpeg,.png,.webp"
+        multiple
+        accept={`.xlsx,.xls,.xlsm,.csv,.ods,${FORMATS_SCAN}`}
         hidden
         onChange={(e) => {
-          const f = e.target.files?.[0];
+          const f = [...(e.target.files ?? [])];
           e.target.value = "";
-          if (f) ouvrir(f);
+          if (f.length) ouvrir(f);
         }}
       />
       {res && (
@@ -152,7 +110,7 @@ export function ImportBpde({ marcheId, nbExistant, onImporte }: { marcheId: stri
           {secours && (
             <p className="mb-3 text-sm text-slate-600">
               Les colonnes de ce classeur n&apos;ont pas été reconnues automatiquement.{" "}
-              <button className="font-medium text-bleu-texte underline" onClick={() => lireAvecIA(secours, true)} disabled={!!etat}>
+              <button className="font-medium text-bleu-texte underline" onClick={() => lireAvecIA([secours])} disabled={!!etat}>
                 {etat ?? "Faire lire le classeur par l'IA"}
               </button>
             </p>

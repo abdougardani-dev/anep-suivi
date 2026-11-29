@@ -14,6 +14,7 @@ import type {
   Intervenant,
   Marche,
   OrdreService,
+  PieceJointe,
   PvReunion,
 } from "./types";
 
@@ -26,7 +27,7 @@ function verifier<T>(res: { data: T | null; error: { message: string; code?: str
 
 export async function chargerDossier(id: string): Promise<DossierMarche | null> {
   const sb = supabaseNavigateur();
-  const [m, i, o, p, b, a, d, dc, g, av, res, act] = await Promise.all([
+  const [m, i, o, p, b, a, d, dc, g, av, res, act, pj] = await Promise.all([
     sb.from("marches").select("*").eq("id", id).maybeSingle(),
     sb.from("intervenants").select("*").eq("marche_id", id).order("created_at"),
     sb.from("ordres_service").select("*").eq("marche_id", id).order("date_emission", { nullsFirst: false }),
@@ -44,6 +45,7 @@ export async function chargerDossier(id: string): Promise<DossierMarche | null> 
     sb.from("avenants").select("*").eq("marche_id", id).order("date", { nullsFirst: false }).order("created_at"),
     sb.from("reserves").select("*").eq("marche_id", id).order("created_at"),
     sb.from("activites").select("*").eq("marche_id", id).order("created_at", { ascending: false }).limit(15),
+    sb.from("pieces_jointes").select("*").eq("marche_id", id).order("created_at"),
   ]);
   const marche = verifier(m) as Marche | null;
   if (!marche) return null;
@@ -61,6 +63,9 @@ export async function chargerDossier(id: string): Promise<DossierMarche | null> 
     decomptes: verifier(dc) as Decompte[],
     garanties: verifier(g) as Garantie[],
     activites: verifier(act) as Activite[],
+    // Table absente (migration non appliquée) : la fiche reste utilisable, sans pièces jointes.
+    pieces: pj.error ? [] : ((pj.data ?? []) as PieceJointe[]),
+    piecesDisponibles: !pj.error,
   };
 }
 
@@ -113,7 +118,8 @@ type Table =
   | "decomptes"
   | "garanties"
   | "avenants"
-  | "reserves";
+  | "reserves"
+  | "pieces_jointes";
 
 export async function inserer<T extends object>(table: Table, valeurs: T | T[]) {
   const res = await supabaseNavigateur().from(table).insert(valeurs).select();
@@ -149,7 +155,7 @@ function nettoyerNom(nom: string) {
 
 export { TAILLE_MAX };
 
-export async function televerser(marcheId: string, dossier: "scans" | "cps" | "bpde", fichier: File): Promise<string> {
+export async function televerser(marcheId: string, dossier: "scans" | "cps" | "bpde" | "pieces", fichier: File): Promise<string> {
   verifierTaille(fichier);
   const sb = supabaseNavigateur();
   const { data } = await sb.auth.getUser();

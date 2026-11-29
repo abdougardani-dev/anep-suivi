@@ -2,9 +2,12 @@
 import { Paperclip, Eye, X } from "lucide-react";
 import { useRef, useState } from "react";
 import { modifier, ouvrirFichier, supprimerFichier, televerser } from "@/lib/donnees";
-import { TAILLE_MAX_MO } from "@/lib/fichiers";
+import { CONSERVER_FICHIERS, TAILLE_MAX_MO } from "@/lib/fichiers";
 
-/** Joindre / ouvrir / retirer le scan (PDF ou photo) d'une ligne. */
+/**
+ * Scan (PDF ou photo) conservé avec une ligne : ouvrir, retirer, et — seulement si la conservation des fichiers
+ * est activée — en joindre un. Sans conservation, les scans déjà déposés restent consultables.
+ */
 export function BoutonScan({
   table,
   id,
@@ -12,7 +15,7 @@ export function BoutonScan({
   chemin,
   onChange,
 }: {
-  table: "documents" | "pv_reunions" | "garanties" | "avenants" | "reserves" | "ordres_service";
+  table: "documents" | "pv_reunions" | "garanties" | "avenants" | "reserves" | "ordres_service" | "attachements" | "decomptes";
   id: string;
   marcheId: string;
   chemin: string | null;
@@ -53,6 +56,8 @@ export function BoutonScan({
       setOccupe(false);
     }
   }
+
+  if (!chemin && !CONSERVER_FICHIERS) return null;
 
   return (
     <span className="inline-flex items-center">

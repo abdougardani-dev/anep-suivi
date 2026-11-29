@@ -2,9 +2,13 @@
 import { ChevronDown, ChevronRight, FileSpreadsheet, Pencil, Plus, Sparkles, Trash2 } from "lucide-react";
 import { Fragment, useRef, useState } from "react";
 import { formatDate, formatMontant, formatQte, trouverLigneBpde } from "@/lib/calculs";
-import { appelerIA, inserer, supprimer, supabaseClient } from "@/lib/donnees";
+import { appelerIA, inserer, supprimer, supprimerFichier, supabaseClient } from "@/lib/donnees";
 import { lireExcel, type ResultatImport } from "@/lib/excel";
+import { extensionDe } from "@/lib/fichiers";
+import { FORMATS_SCAN } from "@/lib/scan";
+import { lireTableauScanne } from "@/lib/scanTableau";
 import { STATUTS_ATTACHEMENT, type Attachement, type PropositionDocument } from "@/lib/types";
+import { BoutonScan } from "../BoutonScan";
 import { FormulaireLigne, type DefChamp } from "../FormulaireLigne";
 import { PropositionsIA } from "../PropositionsIA";
 import { Erreur, Modal, Vide } from "../ui";
@@ -36,20 +40,26 @@ export function OngletAttachements({ dossier, recharger, allerA }: PropsOnglet) 
   const cible = useRef<Attachement | null>(null);
   const atts = [...dossier.attachements].sort((a, b) => (b.date ?? "").localeCompare(a.date ?? ""));
 
-  async function lire(f: File) {
+  /** Prestations de l'attachement : classeur Excel lu directement, scan (photos, PDF) lu par l'IA sans être conservé. */
+  async function lire(fichiers: File[]) {
     setErreur(null);
+    const att = cible.current;
+    if (!att) return;
     try {
-      const res = await lireExcel(f);
-      if (cible.current) setImport({ att: cible.current, res });
+      const tableur = fichiers.length === 1 && ["xlsx", "xls", "xlsm", "csv", "ods"].includes(extensionDe(fichiers[0].name));
+      const res = tableur ? await lireExcel(fichiers[0]) : await lireTableauScanne(dossier.marche.id, "attachement", fichiers, setAnalyse);
+      setImport({ att, res });
     } catch (e) {
       setErreur(e instanceof Error ? e.message : String(e));
+    } finally {
+      setAnalyse(null);
     }
   }
 
   async function demanderDocuments(att: Attachement) {
     const lignes = att.attachement_lignes ?? [];
     if (!lignes.length) {
-      setErreur("Importez d'abord les prestations de l'attachement (fichier Excel).");
+      setErreur("Importez d'abord les prestations de l'attachement (Excel, ou scan de l'attachement).");
       return;
     }
     setErreur(null);
@@ -96,12 +106,13 @@ export function OngletAttachements({ dossier, recharger, allerA }: PropsOnglet) 
       <input
         ref={entree}
         type="file"
-        accept=".xlsx,.xls,.xlsm,.csv,.ods"
+        multiple
+        accept={`.xlsx,.xls,.xlsm,.csv,.ods,${FORMATS_SCAN}`}
         hidden
         onChange={(e) => {
-          const f = e.target.files?.[0];
+          const f = [...(e.target.files ?? [])];
           e.target.value = "";
-          if (f) lire(f);
+          if (f.length) lire(f);
         }}
       />
 
@@ -142,10 +153,11 @@ export function OngletAttachements({ dossier, recharger, allerA }: PropsOnglet) 
                         <span className={`rounded-full px-2 py-0.5 text-xs font-medium ${COULEURS[a.statut]}`}>{a.statut}</span>
                       </td>
                       <td className="whitespace-nowrap text-right" onClick={(e) => e.stopPropagation()}>
+                        <BoutonScan table="attachements" id={a.id} marcheId={dossier.marche.id} chemin={a.scan_path ?? null} onChange={recharger} />
                         <button
                           className="btn-icone"
-                          title="Importer les prestations (Excel)"
-                          aria-label="Importer Excel"
+                          title="Prestations de l'attachement : Excel, ou scan (photo, PDF) lu par l'IA sans être conservé"
+                          aria-label="Importer ou scanner les prestations"
                           onClick={() => {
                             cible.current = a;
                             entree.current?.click();
@@ -165,6 +177,7 @@ export function OngletAttachements({ dossier, recharger, allerA }: PropsOnglet) 
                           onClick={async () => {
                             if (confirm(`Supprimer l'attachement n° ${a.numero} et ses lignes ?`)) {
                               await supprimer("attachements", a.id);
+                              await supprimerFichier(a.scan_path);
                               recharger();
                             }
                           }}
@@ -224,6 +237,7 @@ export function OngletAttachements({ dossier, recharger, allerA }: PropsOnglet) 
           titre={edite.id ? "Modifier l'attachement" : "Nouvel attachement"}
           table="attachements"
           champs={CHAMPS}
+          scan={{ document: "attachement (en-tête : numéro, période, date, montant)" }}
           marcheId={dossier.marche.id}
           initial={edite as Record<string, unknown>}
           onFermer={() => setEdite(null)}

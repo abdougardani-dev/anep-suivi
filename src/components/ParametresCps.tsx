@@ -2,8 +2,9 @@
 import { Sparkles } from "lucide-react";
 import { useRef, useState } from "react";
 import { formatMontant } from "@/lib/calculs";
-import { appelerRouteIA, exigerIA, modifier, supprimerFichier, televerser } from "@/lib/donnees";
-import type { ParametresCps } from "@/lib/schemasIA";
+import { modifier } from "@/lib/donnees";
+import { FORMATS_SCAN, scanner } from "@/lib/scan";
+import { versParametresCps, type ParametresCps, type ParametresIA } from "@/lib/schemasIA";
 import { BASES_PENALITE, type BasePenalite, type IndiceRevision, type Marche } from "@/lib/types";
 import { Erreur, Modal } from "./ui";
 
@@ -105,27 +106,15 @@ export function ParametresCpsBouton({ marche, recharger }: { marche: Marche; rec
   const [choix, setChoix] = useState<Record<string, boolean>>({});
   const [envoi, setEnvoi] = useState(false);
 
-  async function analyser(f: File) {
+  async function analyser(fichiers: File[]) {
     setErreur(null);
-    const ext = f.name.toLowerCase().split(".").pop();
-    if (!["pdf", "docx", "txt"].includes(ext ?? "")) {
-      setErreur("Format non pris en charge : PDF, Word (.docx) ou texte. Les anciens fichiers .doc doivent être enregistrés en .docx.");
-      setResultat({ lignes: [], remarques: [], prixFermes: false });
-      return;
-    }
     try {
-      await exigerIA();
-      setEtat("Envoi du CPS…");
-      const chemin = await televerser(marche.id, "cps", f);
-      setEtat("L'IA lit le CPS… (jusqu'à quelques minutes)");
-      try {
-        const { parametres: p } = await appelerRouteIA<{ parametres: ParametresCps }>("parametres-cps", { marcheId: marche.id, chemin });
-        const lignes = construireLignes(p, marche);
-        setChoix(Object.fromEntries(lignes.map((l) => [l.cle, l.actuel !== l.propose])));
-        setResultat({ lignes, remarques: p.remarques, prixFermes: p.revision.applicable === false });
-      } finally {
-        await supprimerFichier(chemin);
-      }
+      // Le CPS est lu par parties (texte, ou pages scannées) ; il n'est ni déposé ni conservé.
+      const lots = await scanner<{ lot: ParametresIA }>("parametres-cps", { marcheId: marche.id }, fichiers, setEtat);
+      const p = versParametresCps(lots.map((l) => l.lot));
+      const lignes = construireLignes(p, marche);
+      setChoix(Object.fromEntries(lignes.map((l) => [l.cle, l.actuel !== l.propose])));
+      setResultat({ lignes, remarques: p.remarques, prixFermes: p.revision.applicable === false });
     } catch (e) {
       setErreur(e instanceof Error ? e.message : String(e));
       setResultat({ lignes: [], remarques: [], prixFermes: false });
@@ -155,17 +144,18 @@ export function ParametresCpsBouton({ marche, recharger }: { marche: Marche; rec
   return (
     <>
       <button className="btn" onClick={() => entree.current?.click()} disabled={!!etat} title="L'IA lit le CPS et propose délai, retenue, pénalités, avance, révision">
-        <Sparkles size={14} className={etat ? "animate-pulse" : ""} /> <span>{etat ? "Lecture…" : <><span className="hidden sm:inline">Paramètres du </span>CPS</>}</span>
+        <Sparkles size={14} className={etat ? "animate-pulse" : ""} /> <span>{etat ? <span className="max-sm:hidden">{etat}</span> : <><span className="hidden sm:inline">Paramètres du </span>CPS</>}</span>
       </button>
       <input
         ref={entree}
         type="file"
-        accept=".pdf,.docx,.txt"
+        multiple
+        accept={FORMATS_SCAN}
         hidden
         onChange={(e) => {
-          const f = e.target.files?.[0];
+          const f = [...(e.target.files ?? [])];
           e.target.value = "";
-          if (f) analyser(f);
+          if (f.length) analyser(f);
         }}
       />
       {resultat && (

@@ -79,6 +79,7 @@ export function OngletIntervenants({ dossier, recharger }: PropsOnglet) {
           titre={edite.id ? "Modifier l'intervenant" : "Nouvel intervenant"}
           table="intervenants"
           champs={CHAMPS}
+          scan={{ document: "carte de visite, en-tête ou signature de courrier d'un intervenant" }}
           marcheId={dossier.marche.id}
           initial={edite}
           onFermer={() => setEdite(null)}

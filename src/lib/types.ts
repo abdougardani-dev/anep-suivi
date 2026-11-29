@@ -183,6 +183,8 @@ export interface Attachement {
   montant: number | null;
   statut: StatutAttachement;
   observations: string;
+  /** Scan de l'attachement signé. Absent tant que la migration « pieces_jointes » n'est pas appliquée. */
+  scan_path?: string | null;
   attachement_lignes?: AttachementLigne[];
 }
 
@@ -203,6 +205,8 @@ export interface DocumentAFournir {
 export interface Decompte {
   id: string;
   marche_id: string;
+  /** Scan du décompte signé. Absent tant que la migration « pieces_jointes » n'est pas appliquée. */
+  scan_path?: string | null;
   numero: string;
   date: string | null;
   montant_travaux: number;
@@ -264,6 +268,30 @@ export interface DossierMarche {
   avenants: Avenant[];
   reserves: Reserve[];
   activites: Activite[];
+  /** Documents scannés (et fichiers déposés), tous onglets confondus. */
+  pieces: PieceJointe[];
+  /** Faux tant que la table « pieces_jointes » n'existe pas (migration non appliquée). */
+  piecesDisponibles: boolean;
+}
+
+/**
+ * Document rattaché à un onglet de la fiche marché : document scanné dont seules les données sont conservées
+ * (chemin null), ou fichier déposé dans le stockage (chemin renseigné).
+ */
+export interface PieceJointe {
+  id: string;
+  marche_id: string;
+  onglet: string;
+  /** Titre du document, ou nom du fichier déposé. */
+  nom: string;
+  chemin: string | null;
+  taille: number;
+  type_document?: string;
+  date_document?: string | null;
+  reference?: string;
+  resume?: string;
+  texte?: string;
+  created_at: string;
 }
 
 /** Proposition de document renvoyée par Claude. */

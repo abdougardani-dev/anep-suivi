@@ -147,6 +147,34 @@ export const SchemaBpdeIA = z.object({
 export type BpdeIA = z.infer<typeof SchemaBpdeIA>;
 
 // ---------------------------------------------------------------------------
+// Formulaire rempli à partir d'un document scanné ; document conservé sous forme de données
+// ---------------------------------------------------------------------------
+
+export const SchemaFormulaireIA = z.object({
+  valeurs: z
+    .array(
+      z.object({
+        cle: z.string().describe("Clé du champ, telle que donnée dans la liste"),
+        valeur: z.string().describe("Valeur lue dans le document : date AAAA-MM-JJ, nombre à point décimal, ou texte"),
+      }),
+    )
+    .describe("Un élément par champ dont le document donne la valeur ; un champ absent du document n'apparaît pas"),
+  remarques: z.array(z.string()).describe("Valeurs illisibles ou douteuses, document inattendu"),
+});
+export type FormulaireIA = z.infer<typeof SchemaFormulaireIA>;
+
+export const SchemaDocumentIA = z.object({
+  titre: z.string(),
+  type_document: z.string(),
+  date_document: z.string().describe("AAAA-MM-JJ, ou chaîne vide"),
+  references: z.string(),
+  resume: z.string(),
+  texte: z.string().describe("Transcription fidèle et complète du contenu lisible"),
+  remarques: z.array(z.string()),
+});
+export type DocumentIA = z.infer<typeof SchemaDocumentIA>;
+
+// ---------------------------------------------------------------------------
 // Modèle de document conçu par Claude (structure convertie en .docx côté navigateur)
 // ---------------------------------------------------------------------------
 
