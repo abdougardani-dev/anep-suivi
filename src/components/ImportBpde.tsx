@@ -17,7 +17,7 @@ function ecartMontant(l: LigneImportee): boolean {
   return Math.abs(l.montant - Math.round(l.quantite * l.prix_unitaire * 100) / 100) > 0.011;
 }
 
-function depuisClaude(b: BpdeIA): ResultatImport {
+function depuisIA(b: BpdeIA): ResultatImport {
   const sansQuantite = b.lignes.filter((l) => l.quantite === null).length;
   return {
     lignes: b.lignes.map((l) => ({
@@ -31,45 +31,45 @@ function depuisClaude(b: BpdeIA): ResultatImport {
     feuille: "",
     colonnes: { numero: "N°", unite: "U", prix_unitaire: "PU" },
     avertissements: [
-      "Lecture par Claude : contrôlez chaque ligne par rapport au bordereau signé avant d'importer.",
+      "Lecture par l'IA : contrôlez chaque ligne par rapport au bordereau signé avant d'importer.",
       ...(sansQuantite ? [`${sansQuantite} ligne(s) sans quantité lisible : quantité mise à 0, à corriger.`] : []),
       ...b.remarques,
     ],
   };
 }
 
-/** Bouton + aperçu d'import du BPDE (remplace le BPDE existant) : Excel lu directement ; PDF, scan ou photo lus par Claude. */
+/** Bouton + aperçu d'import du BPDE (remplace le BPDE existant) : Excel lu directement ; PDF, scan ou photo lus par l'IA. */
 export function ImportBpde({ marcheId, nbExistant, onImporte }: { marcheId: string; nbExistant: number; onImporte: () => void }) {
   const entree = useRef<HTMLInputElement>(null);
   const [res, setRes] = useState<ResultatImport | null>(null);
   const [erreur, setErreur] = useState<string | null>(null);
   const [etat, setEtat] = useState<string | null>(null);
-  /** Classeur dont les en-têtes n'ont pas été reconnus : proposé à Claude. */
+  /** Classeur dont les en-têtes n'ont pas été reconnus : proposé à l'IA. */
   const [secours, setSecours] = useState<File | null>(null);
   const [envoi, setEnvoi] = useState(false);
 
   const vide = (): ResultatImport => ({ lignes: [], feuille: "", colonnes: {}, avertissements: [] });
 
-  async function lireAvecClaude(f: File, tableur: boolean) {
+  async function lireAvecIA(f: File, tableur: boolean) {
     setErreur(null);
     setSecours(null);
     try {
       await exigerIA();
       let bpde: BpdeIA;
       if (tableur) {
-        setEtat("Claude lit le classeur…");
+        setEtat("L'IA lit le classeur…");
         bpde = await appelerRouteIA<BpdeIA>("bpde", { marcheId, texte: await excelEnTexte(f), nom: f.name });
       } else {
         setEtat("Envoi du bordereau…");
         const chemin = await televerser(marcheId, "bpde", f);
-        setEtat("Claude lit le bordereau… (jusqu'à quelques minutes)");
+        setEtat("L'IA lit le bordereau… (jusqu'à quelques minutes)");
         try {
           bpde = await appelerRouteIA<BpdeIA>("bpde", { marcheId, chemin });
         } finally {
           await supprimerFichier(chemin); // le fichier n'est pas conservé
         }
       }
-      const lu = depuisClaude(bpde);
+      const lu = depuisIA(bpde);
       if (!lu.lignes.length) setErreur(bpde.remarques[0] ?? "Aucune ligne de prix trouvée dans ce document.");
       setRes(lu);
     } catch (e) {
@@ -84,7 +84,7 @@ export function ImportBpde({ marcheId, nbExistant, onImporte }: { marcheId: stri
     setErreur(null);
     setSecours(null);
     const ext = extensionDe(f.name);
-    if (SCANS.includes(ext)) return lireAvecClaude(f, false);
+    if (SCANS.includes(ext)) return lireAvecIA(f, false);
     if (!TABLEURS.includes(ext)) {
       setErreur("Format non pris en charge : Excel (.xlsx, .xls, .csv), PDF ou photo (JPEG, PNG, WebP).");
       setRes(vide());
@@ -152,15 +152,15 @@ export function ImportBpde({ marcheId, nbExistant, onImporte }: { marcheId: stri
           {secours && (
             <p className="mb-3 text-sm text-slate-600">
               Les colonnes de ce classeur n&apos;ont pas été reconnues automatiquement.{" "}
-              <button className="font-medium text-bleu-texte underline" onClick={() => lireAvecClaude(secours, true)} disabled={!!etat}>
-                {etat ?? "Faire lire le classeur par Claude"}
+              <button className="font-medium text-bleu-texte underline" onClick={() => lireAvecIA(secours, true)} disabled={!!etat}>
+                {etat ?? "Faire lire le classeur par l'IA"}
               </button>
             </p>
           )}
           {res.lignes.length > 0 && (
             <>
               <p className="mb-2 text-sm text-slate-600">
-                {res.feuille ? `Feuille « ${res.feuille} »` : "Bordereau lu par Claude"} : {res.lignes.length} ligne(s), total HT {formatMontant(total)}.
+                {res.feuille ? `Feuille « ${res.feuille} »` : "Bordereau lu par l'IA"} : {res.lignes.length} ligne(s), total HT {formatMontant(total)}.
                 {nbExistant > 0 && <strong className="text-bleu-texte"> Le BPDE actuel ({nbExistant} lignes) sera remplacé.</strong>}
               </p>
               {res.colonnes.prix_unitaire === undefined && (

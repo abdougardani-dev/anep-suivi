@@ -50,7 +50,7 @@ export function OngletDocuments({ dossier, recharger }: PropsOnglet) {
       await exigerIA();
       setAnalyse("Envoi du CPS…");
       const chemin = await televerser(dossier.marche.id, "cps", f);
-      setAnalyse("Claude lit le CPS et recense les documents exigés… (jusqu'à quelques minutes)");
+      setAnalyse("L'IA lit le CPS et recense les documents exigés… (jusqu'à quelques minutes)");
       try {
         setPropositions(await appelerIA("documents-cps", { marcheId: dossier.marche.id, chemin }));
       } finally {

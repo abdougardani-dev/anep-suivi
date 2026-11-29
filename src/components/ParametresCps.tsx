@@ -96,7 +96,7 @@ function construireLignes(p: ParametresCps, m: Marche): Ligne[] {
   return lignes;
 }
 
-/** Bouton « Paramètres du CPS » : Claude lit le CPS et propose les paramètres, appliqués après validation. */
+/** Bouton « Paramètres du CPS » : l'IA lit le CPS et propose les paramètres, appliqués après validation. */
 export function ParametresCpsBouton({ marche, recharger }: { marche: Marche; recharger: () => Promise<void> }) {
   const entree = useRef<HTMLInputElement>(null);
   const [etat, setEtat] = useState<string | null>(null);
@@ -117,7 +117,7 @@ export function ParametresCpsBouton({ marche, recharger }: { marche: Marche; rec
       await exigerIA();
       setEtat("Envoi du CPS…");
       const chemin = await televerser(marche.id, "cps", f);
-      setEtat("Claude lit le CPS… (jusqu'à quelques minutes)");
+      setEtat("L'IA lit le CPS… (jusqu'à quelques minutes)");
       try {
         const { parametres: p } = await appelerRouteIA<{ parametres: ParametresCps }>("parametres-cps", { marcheId: marche.id, chemin });
         const lignes = construireLignes(p, marche);
@@ -154,7 +154,7 @@ export function ParametresCpsBouton({ marche, recharger }: { marche: Marche; rec
 
   return (
     <>
-      <button className="btn" onClick={() => entree.current?.click()} disabled={!!etat} title="Claude lit le CPS et propose délai, retenue, pénalités, avance, révision">
+      <button className="btn" onClick={() => entree.current?.click()} disabled={!!etat} title="L'IA lit le CPS et propose délai, retenue, pénalités, avance, révision">
         <Sparkles size={14} className={etat ? "animate-pulse" : ""} /> <span>{etat ? "Lecture…" : <><span className="hidden sm:inline">Paramètres du </span>CPS</>}</span>
       </button>
       <input
