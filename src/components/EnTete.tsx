@@ -1,10 +1,11 @@
 "use client";
-import { Download, FileStack, LayoutGrid, LogOut, MoreHorizontal, Upload } from "lucide-react";
+import { Download, FileStack, LayoutGrid, LogOut, MoreHorizontal, Upload, UserRound } from "lucide-react";
 import Image from "next/image";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import logoAnep from "@/assets/logo-anep.png";
+import { initialesDe, lireProfil } from "@/lib/profil";
 import { exporterTout, restaurer } from "@/lib/sauvegarde";
 import { supabaseNavigateur } from "@/lib/supabase/client";
 
@@ -15,7 +16,7 @@ const LIENS = [
 
 /**
  * En-tête de l'application.
- * - Écran large : logo, navigation en pilules, boutons ronds (sauvegarde, restauration, déconnexion), initiales.
+ * - Écran large : logo, navigation en pilules, boutons ronds (sauvegarde, restauration, déconnexion), initiales (lien vers le profil).
  * - Mobile : en-tête compact et barre de navigation fixée en bas de l'écran.
  */
 export function EnTete() {
@@ -27,12 +28,15 @@ export function EnTete() {
   const [initiales, setInitiales] = useState("");
 
   useEffect(() => {
-    supabaseNavigateur()
-      .auth.getUser()
-      .then(({ data }) => {
-        const e = data.user?.email ?? "";
-        setInitiales(e ? e.slice(0, 2).toUpperCase() : "");
-      });
+    const sb = supabaseNavigateur();
+    const afficher = (u: { email?: string; user_metadata?: Record<string, unknown> } | null | undefined) =>
+      setInitiales(u?.email ? initialesDe(lireProfil(u.user_metadata), u.email) : "");
+    sb.auth.getUser().then(({ data }) => afficher(data.user));
+    // Le profil modifié (nom) met à jour les initiales sans recharger la page.
+    const { data } = sb.auth.onAuthStateChange((evenement, session) => {
+      if (evenement === "USER_UPDATED") afficher(session?.user);
+    });
+    return () => data.subscription.unsubscribe();
   }, []);
 
   async function sauvegarder() {
@@ -120,13 +124,17 @@ export function EnTete() {
             </button>
           </div>
           {initiales && (
-            <span
-              className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-bleu text-sm font-semibold text-white"
-              title="Compte connecté"
-              aria-hidden
+            <Link
+              href="/profil"
+              className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-bleu text-sm font-semibold text-white transition hover:bg-bleu-fonce ${
+                chemin.startsWith("/profil") ? "ring-2 ring-encre ring-offset-2" : ""
+              }`}
+              title="Mon profil"
+              aria-label="Mon profil"
+              aria-current={chemin.startsWith("/profil") ? "page" : undefined}
             >
               {initiales}
-            </span>
+            </Link>
           )}
         </div>
       </header>
@@ -165,6 +173,9 @@ export function EnTete() {
           </button>
           {menu && (
             <div role="menu" className="carte absolute bottom-full right-0 mb-2 w-60 overflow-hidden rounded-3xl bg-white py-1 text-sm">
+              <Link role="menuitem" href="/profil" className="flex w-full items-center gap-3 px-4 py-3 text-left hover:bg-slate-50" onClick={() => setMenu(false)}>
+                <UserRound size={17} /> Mon profil
+              </Link>
               <button role="menuitem" className="flex w-full items-center gap-3 px-4 py-3 text-left hover:bg-slate-50" onClick={sauvegarder} disabled={occupe}>
                 <Download size={17} /> Sauvegarde (JSON)
               </button>

@@ -14,6 +14,8 @@ import {
 } from "@/lib/modeles/bibliotheque";
 import { apercuValeurs, construireDonnees } from "@/lib/modeles/catalogue";
 import { analyserModele, genererDocument, telecharger, type Analyse, type FormatModele } from "@/lib/modeles/moteur";
+import { lireProfil, valeursPourModeles } from "@/lib/profil";
+import { supabaseNavigateur } from "@/lib/supabase/client";
 import type { DossierMarche } from "@/lib/types";
 import { AideChamps } from "./AideChamps";
 import { ResumeAnalyse } from "./ResumeAnalyse";
@@ -63,8 +65,14 @@ function Fenetre({ dossier, onFermer }: { dossier: DossierMarche; onFermer: () =
   const [occupe, setOccupe] = useState(false);
   const [aide, setAide] = useState(false);
 
+  /** Valeurs du profil (organisme, service, signataire…) proposées pour les champs à saisir jamais renseignés. */
+  const [profil, setProfil] = useState<Record<string, string>>({});
+
   useEffect(() => {
     listerModeles().then(setModeles, (e) => setErreur(e instanceof Error ? e.message : String(e)));
+    supabaseNavigateur()
+      .auth.getUser()
+      .then(({ data }) => setProfil(valeursPourModeles(lireProfil(data.user?.user_metadata))));
   }, []);
 
   const utiliseDecompte = source?.analyse.connus.some((c) => c.startsWith("decompte_") || c === "lignes_decompte") ?? false;
@@ -75,7 +83,7 @@ function Fenetre({ dossier, onFermer }: { dossier: DossierMarche; onFermer: () =
     setSource(s);
     setErreur(null);
     const memo = lireValeursLibres(s.cle);
-    setLibres(Object.fromEntries(s.analyse.libres.map((k) => [k, memo[k] ?? ""])));
+    setLibres(Object.fromEntries(s.analyse.libres.map((k) => [k, memo[k] ?? profil[k] ?? ""])));
   }
 
   async function choisirModele(m: Modele) {

@@ -191,6 +191,13 @@ si vous disposez d'une licence). Cartes arrondies translucides, navigation en pi
 Mobile : barre de navigation en bas d'écran, onglets défilants, fenêtres en feuilles montant du bas, tableaux défilant
 horizontalement dans leur carte.
 
+## Profil
+
+Page **Mon profil** (pastille des initiales dans l'en-tête ; menu « Plus » sur mobile) : nom, fonction, organisme, service, téléphone
+et ville, enregistrés dans les métadonnées du compte Supabase (aucune table ni migration). Ces valeurs sont proposées par défaut dans
+les champs à saisir des documents générés (`{organisme}`, `{service}`, `{signataire}`, `{ville}`…), tant qu'aucune valeur n'a été
+mémorisée pour le modèle. La page affiche aussi l'e-mail du compte, le fournisseur d'IA actif, et permet de changer de mot de passe.
+
 ## Données
 
 Les données sont dans Supabase et accessibles depuis n'importe quel poste après connexion. Le bouton **Sauvegarde**
