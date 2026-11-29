@@ -268,20 +268,29 @@ export interface DossierMarche {
   avenants: Avenant[];
   reserves: Reserve[];
   activites: Activite[];
-  /** Pièces jointes libres, tous onglets confondus. */
+  /** Documents scannés (et fichiers déposés), tous onglets confondus. */
   pieces: PieceJointe[];
   /** Faux tant que la table « pieces_jointes » n'existe pas (migration non appliquée). */
   piecesDisponibles: boolean;
 }
 
-/** Fichier joint à un onglet de la fiche marché. */
+/**
+ * Document rattaché à un onglet de la fiche marché : document scanné dont seules les données sont conservées
+ * (chemin null), ou fichier déposé dans le stockage (chemin renseigné).
+ */
 export interface PieceJointe {
   id: string;
   marche_id: string;
   onglet: string;
+  /** Titre du document, ou nom du fichier déposé. */
   nom: string;
-  chemin: string;
+  chemin: string | null;
   taille: number;
+  type_document?: string;
+  date_document?: string | null;
+  reference?: string;
+  resume?: string;
+  texte?: string;
   created_at: string;
 }
 

@@ -4,22 +4,25 @@ import { anthropicConfigure, appelerAnthropic } from "./iaAnthropic";
 import { ErreurIA, type ContenuSource, type Effort } from "./iaCommun";
 import { appelerOpenRouter, openRouterConfigure } from "./iaOpenRouter";
 import type { PropositionDocument } from "./types";
-import { decouperPdf, PAGES_PAR_LOT } from "./pdf";
 import {
   PARAMETRES_CPS,
   SchemaBpdeIA,
+  SchemaDocumentIA,
+  SchemaFormulaireIA,
   SchemaModeleIA,
   SchemaParametresIA,
   SchemaPropositions,
-  versParametresCps,
   type BpdeIA,
+  type DocumentIA,
+  type FormulaireIA,
   type ModeleIA,
-  type ParametresCps,
+  type ParametresIA,
 } from "./schemasIA";
+import type { ChampScan } from "./scanValeurs";
 import { promptInterne, type DemandeModele } from "./modeles/prompt";
 
 export { ErreurIA };
-export type { ContenuSource, ParametresCps };
+export type { ContenuSource };
 
 const SYSTEME = `Tu assistes un chargé de suivi des travaux d'un marché public de travaux de bâtiment.
 Ta tâche : proposer la liste des documents que l'entreprise titulaire doit fournir (fiches techniques, notes de calcul,
@@ -50,9 +53,6 @@ export function fournisseurIA(): Fournisseur | null {
 
 export const iaConfiguree = () => fournisseurIA() !== null;
 
-/** Un PDF long est lu par lots de pages, en parallèle ; au-delà de 6 lots, l'analyse ne tient plus dans la durée d'une requête. */
-const LOTS_MAX = 6;
-
 /** Appel au fournisseur configuré, avec un document (facultatif) et une sortie structurée validée par Zod. */
 function appelerModele<S extends z.ZodType>(source: ContenuSource | null, systeme: string, consigne: string, schema: S, effort: Effort): Promise<z.infer<S>> {
   const f = fournisseurIA();
@@ -62,47 +62,19 @@ function appelerModele<S extends z.ZodType>(source: ContenuSource | null, system
 }
 
 /**
- * Applique un appel à la source, lot par lot si c'est un PDF long (voir decouperPdf).
- * `repere` précise au modèle quelles pages il a sous les yeux.
+ * Documents à fournir d'après un document (CPS, liste de prestations). Un document long arrive par parties,
+ * préparées par le navigateur : `repere` indique au modèle quelle partie il a sous les yeux.
  */
-async function parLots<T>(source: ContenuSource, appel: (source: ContenuSource, repere: string) => Promise<T>): Promise<T[]> {
-  if (source.type !== "pdf") return [await appel(source, "")];
-  const { pages, lots } = await decouperPdf(source.octets);
-  if (lots.length === 1) return [await appel(source, "")];
-  if (lots.length > LOTS_MAX) {
-    throw new ErreurIA(`Document de ${pages} pages : au-delà de ${LOTS_MAX * PAGES_PAR_LOT} pages, découpez-le en plusieurs fichiers.`, 413);
-  }
-  return Promise.all(
-    lots.map((lot) =>
-      appel(
-        { type: "pdf", octets: lot.octets, titre: `${source.titre} (pages ${lot.debut} à ${lot.fin})` },
-        `\nCe fichier contient les pages ${lot.debut} à ${lot.fin} d'un document de ${pages} pages, lu en plusieurs parties : ne traite que ce qui figure dans ces pages.`,
-      ),
-    ),
-  );
-}
-
-export async function proposerDocuments(
-  source: ContenuSource,
-  consigne: string,
-  effort: "medium" | "high" = "medium",
-): Promise<PropositionDocument[]> {
-  const lots = await parLots(source, (s, repere) => appelerModele(s, SYSTEME, consigne + repere, SchemaPropositions, effort));
-  const vus = new Set<string>();
-  return lots
-    .flatMap((l) => l.documents)
+export async function proposerDocuments(source: ContenuSource, consigne: string, effort: Effort = "medium", repere = ""): Promise<PropositionDocument[]> {
+  const sortie = await appelerModele(source, SYSTEME, `${consigne}${repere ? `\n${repere}` : ""}`, SchemaPropositions, effort);
+  return sortie.documents
     .map((d) => ({
       nom: d.nom.trim(),
       prestation: d.prestation.trim(),
       article_cps: d.article_cps?.trim() || null,
       justification: d.justification.trim(),
     }))
-    .filter((d) => {
-      const cle = `${d.nom}|${d.prestation}`.toLowerCase();
-      if (!d.nom || vus.has(cle)) return false;
-      vus.add(cle);
-      return true;
-    });
+    .filter((d) => d.nom);
 }
 
 // ---------------------------------------------------------------------------
@@ -122,34 +94,82 @@ ${Object.entries(PARAMETRES_CPS)
   .map(([cle, libelle]) => `- ${cle} : ${libelle}`)
   .join("\n")}`;
 
-export async function extraireParametres(source: ContenuSource, contexte: string): Promise<ParametresCps> {
-  const lots = await parLots(source, (s, repere) =>
-    appelerModele(s, SYSTEME_PARAMETRES, `${contexte}\nExtrais les paramètres du marché à partir de ce CPS.${repere}`, SchemaParametresIA, "high"),
-  );
-  return versParametresCps(lots);
+/** Paramètres lus dans une partie du CPS ; les parties sont fusionnées par versParametresCps() côté navigateur. */
+export function extraireParametres(source: ContenuSource, contexte: string, repere = ""): Promise<ParametresIA> {
+  return appelerModele(source, SYSTEME_PARAMETRES, `${contexte}\nExtrais les paramètres du marché à partir de ce CPS.${repere ? `\n${repere}` : ""}`, SchemaParametresIA, "high");
 }
 
 // ---------------------------------------------------------------------------
-// Bordereau des prix lu dans un PDF, un scan, une photo ou un tableau mal structuré
+// Tableaux de prix : bordereau des prix (BPDE) ou attachement
 // ---------------------------------------------------------------------------
 
-const SYSTEME_BPDE = `Tu transcris le bordereau des prix - détail estimatif (BPDE) d'un marché public de travaux en lignes de données.
+const SYSTEME_TABLEAU = `Tu transcris en lignes de données un tableau de prix d'un marché public de travaux : bordereau des prix - détail
+estimatif (BPDE) ou attachement (quantités exécutées).
 Règles strictes :
 - Une ligne par prix : numéro, désignation, unité, quantité, prix unitaire hors taxes, prix total. Respecte l'ordre du document.
 - Recopie les chiffres tels qu'ils sont écrits, convertis en nombres décimaux (« 1 234,50 » → 1234.5). Ne calcule, n'arrondis et ne
   corrige aucune valeur, même si quantité × prix unitaire ne donne pas le prix total : signale l'écart dans remarques.
 - Une valeur absente ou illisible vaut null et est signalée dans remarques (numéro de prix concerné). Ne devine jamais un chiffre.
 - Ignore les titres de chapitre, sous-totaux, reports, totaux, TVA et montants en lettres.
-- Si le document n'est pas un bordereau des prix, renvoie une liste vide et dis-le dans remarques.`;
+- Si le document ne contient pas un tel tableau, renvoie une liste vide et dis-le dans remarques.`;
 
-export async function lireBpde(source: ContenuSource, contexte: string): Promise<BpdeIA> {
-  const lots = await parLots(source, (s, repere) =>
-    appelerModele(s, SYSTEME_BPDE, `${contexte}\nTranscris les lignes de prix de ce bordereau.${repere}`, SchemaBpdeIA, "medium"),
+export async function lireBpde(source: ContenuSource, contexte: string, nature: "bpde" | "attachement" = "bpde", repere = ""): Promise<BpdeIA> {
+  const quoi =
+    nature === "attachement"
+      ? "Ce document est un attachement : transcris les prestations avec la quantité exécutée (si plusieurs colonnes de quantités, prends la quantité de la période, à défaut la quantité cumulée, et précise laquelle dans remarques)."
+      : "Ce document est le bordereau des prix : transcris ses lignes de prix.";
+  const sortie = await appelerModele(source, SYSTEME_TABLEAU, `${contexte}\n${quoi}${repere ? `\n${repere}` : ""}`, SchemaBpdeIA, "medium");
+  return { lignes: sortie.lignes.filter((l) => l.designation.trim()), remarques: sortie.remarques.map((r) => r.trim()).filter(Boolean) };
+}
+
+// ---------------------------------------------------------------------------
+// Formulaire rempli à partir d'un document scanné
+// ---------------------------------------------------------------------------
+
+const SYSTEME_FORMULAIRE = `Tu lis un document scanné d'un marché public de travaux et tu en extrais les valeurs demandées pour remplir un
+formulaire de suivi. Règles strictes :
+- Ne renseigne un champ que si le document donne sa valeur ; un champ absent du document n'apparaît pas dans ta réponse.
+  Ne devine rien et ne complète rien de mémoire.
+- Dates au format AAAA-MM-JJ. Nombres en chiffres, point décimal, sans unité ni séparateur de milliers.
+- Champ à choix : réponds par l'un des choix proposés, exactement tel qu'il est écrit, seulement si le document permet de trancher.
+- Champs de texte : recopie fidèlement, sans reformuler les noms, numéros et références ; résume sobrement les textes longs.
+- Signale dans remarques toute valeur illisible, raturée, ambiguë ou contradictoire, et dis-le si le document ne correspond pas au type attendu.`;
+
+export async function remplirFormulaire(source: ContenuSource, contexte: string, document: string, champs: ChampScan[], repere = ""): Promise<FormulaireIA> {
+  const liste = champs
+    .map((c) => {
+      const nature =
+        c.type === "date" ? "date" : c.type === "nombre" ? "nombre" : c.type === "liste" ? `choix parmi : ${(c.options ?? []).map((o) => `« ${o.label} »`).join(", ")}` : "texte";
+      return `- ${c.cle} : ${c.label.replace(/\s*\*$/, "")} (${nature})`;
+    })
+    .join("\n");
+  const sortie = await appelerModele(
+    source,
+    SYSTEME_FORMULAIRE,
+    `${contexte}\nType de document attendu : ${document}.\nChamps à extraire (clé : libellé) :\n${liste}${repere ? `\n${repere}` : ""}`,
+    SchemaFormulaireIA,
+    "medium",
   );
-  return {
-    lignes: lots.flatMap((l) => l.lignes).filter((l) => l.designation.trim()),
-    remarques: [...new Set(lots.flatMap((l) => l.remarques.map((r) => r.trim())).filter(Boolean))],
-  };
+  const cles = new Set(champs.map((c) => c.cle));
+  return { valeurs: sortie.valeurs.filter((v) => cles.has(v.cle) && v.valeur.trim()), remarques: sortie.remarques.map((r) => r.trim()).filter(Boolean) };
+}
+
+// ---------------------------------------------------------------------------
+// Document scanné conservé sous forme de données (titre, date, résumé, texte)
+// ---------------------------------------------------------------------------
+
+const SYSTEME_DOCUMENT = `Tu lis un document scanné d'un marché public de travaux pour en conserver le contenu sous forme de données,
+le fichier lui-même n'étant pas gardé. Règles strictes :
+- titre : intitulé court et précis du document (nature, numéro, objet). type_document : sa nature en deux ou trois mots.
+- date_document : date du document au format AAAA-MM-JJ, chaîne vide si elle n'y figure pas.
+- references : numéros et références utiles (n° de marché, d'OS, de courrier, de caution…), chaîne vide s'il n'y en a pas.
+- resume : l'essentiel en quelques phrases — qui, quoi, montants, dates, décisions, délais.
+- texte : transcription fidèle et complète du contenu lisible, dans l'ordre, tableaux rendus ligne par ligne. Ne résume pas,
+  n'invente rien ; remplace un passage illisible par [illisible].
+- remarques : parties illisibles, pages manquantes, mentions manuscrites douteuses.`;
+
+export function lireDocument(source: ContenuSource, contexte: string, onglet: string, repere = ""): Promise<DocumentIA> {
+  return appelerModele(source, SYSTEME_DOCUMENT, `${contexte}\nDocument classé dans l'onglet « ${onglet} » de la fiche du marché.${repere ? `\n${repere}` : ""}`, SchemaDocumentIA, "medium");
 }
 
 // ---------------------------------------------------------------------------

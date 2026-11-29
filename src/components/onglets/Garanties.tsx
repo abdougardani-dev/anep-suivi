@@ -121,6 +121,7 @@ export function OngletGaranties({ dossier, recharger }: PropsOnglet) {
           titre={edite.id ? "Modifier la garantie" : "Nouvelle garantie ou assurance"}
           table="garanties"
           champs={CHAMPS}
+          scan={{ document: "caution bancaire ou attestation d'assurance" }}
           marcheId={dossier.marche.id}
           initial={edite}
           onFermer={() => setEdite(null)}

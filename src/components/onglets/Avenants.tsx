@@ -179,6 +179,7 @@ export function OngletAvenants({ dossier, recharger, allerA }: PropsOnglet) {
           titre={edite.id ? "Modifier l'avenant" : "Nouvel avenant"}
           table="avenants"
           champs={CHAMPS}
+          scan={{ document: "avenant au marché" }}
           marcheId={marche.id}
           initial={edite}
           onFermer={() => setEdite(null)}

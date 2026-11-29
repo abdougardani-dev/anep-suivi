@@ -1,13 +1,17 @@
 "use client";
-import { useState } from "react";
+import { ScanLine } from "lucide-react";
+import { useRef, useState } from "react";
 import { inserer, modifier, supprimerFichier, televerser } from "@/lib/donnees";
-import { TAILLE_MAX_MO } from "@/lib/fichiers";
+import { CONSERVER_FICHIERS, TAILLE_MAX_MO } from "@/lib/fichiers";
+import { FORMATS_SCAN, scanner } from "@/lib/scan";
+import type { FormulaireIA } from "@/lib/schemasIA";
+import { valeursPourFormulaire } from "@/lib/scanValeurs";
 import { Champ, ChampNombre, Erreur, Modal } from "./ui";
 
 export type DefChamp = {
   cle: string;
   label: string;
-  /** « fichier » : scan (PDF ou photo) déposé dans le stockage ; la colonne reçoit son chemin. */
+  /** « fichier » : scan (PDF ou photo) déposé dans le stockage ; proposé seulement si la conservation des fichiers est activée. */
   type?: "texte" | "zone" | "date" | "nombre" | "liste" | "email" | "tel" | "fichier";
   options?: readonly string[] | { valeur: string; label: string }[];
   large?: boolean;
@@ -18,6 +22,7 @@ type Table = Parameters<typeof inserer>[0];
 
 /**
  * Formulaire générique d'ajout / modification d'une ligne liée à un marché.
+ * Avec `scan`, un document (photo, PDF) peut être scanné pour remplir les champs : l'IA le lit, le fichier n'est pas conservé.
  */
 export function FormulaireLigne({
   titre,
@@ -28,6 +33,7 @@ export function FormulaireLigne({
   onFermer,
   onEnregistre,
   avant,
+  scan,
 }: {
   titre: string;
   table: Table;
@@ -37,7 +43,14 @@ export function FormulaireLigne({
   onFermer: () => void;
   onEnregistre: () => void | Promise<void>;
   avant?: (v: Record<string, unknown>) => Promise<Record<string, unknown>> | Record<string, unknown>;
+  /** Nature du document à scanner pour remplir le formulaire, ex. « ordre de service ». */
+  scan?: { document: string };
 }) {
+  const champsUtiles = champs.filter((c) => c.type !== "fichier" || CONSERVER_FICHIERS);
+  const entreeScan = useRef<HTMLInputElement>(null);
+  const [etatScan, setEtatScan] = useState<string | null>(null);
+  const [lus, setLus] = useState<string[]>([]);
+  const [notesScan, setNotesScan] = useState<string[]>([]);
   const [v, setV] = useState<Record<string, unknown>>(() => {
     const base: Record<string, unknown> = {};
     for (const c of champs) {
@@ -50,6 +63,28 @@ export function FormulaireLigne({
   const [fichiers, setFichiers] = useState<Record<string, File | null>>({});
   const [erreur, setErreur] = useState<string | null>(null);
   const [envoi, setEnvoi] = useState(false);
+
+  async function scannerDocument(fichiers: File[]) {
+    if (!scan || !fichiers.length) return;
+    setErreur(null);
+    setNotesScan([]);
+    try {
+      const definitions = champsUtiles.filter((c) => c.type !== "fichier").map((c) => ({ cle: c.cle, label: c.label, type: c.type, options: c.type === "liste" ? optionsDe(c) : undefined }));
+      const lots = await scanner<FormulaireIA>("formulaire", { marcheId, document: scan.document, champs: definitions }, fichiers, setEtatScan);
+      const { valeurs, ecartes } = valeursPourFormulaire(definitions, lots.flatMap((l) => l.valeurs));
+      setV((x) => ({ ...x, ...valeurs }));
+      setLus(Object.keys(valeurs));
+      setNotesScan([
+        Object.keys(valeurs).length ? `${Object.keys(valeurs).length} champ(s) rempli(s) d'après le document : vérifiez-les avant d'enregistrer.` : "Aucune valeur lue dans ce document.",
+        ...ecartes,
+        ...new Set(lots.flatMap((l) => l.remarques)),
+      ]);
+    } catch (err) {
+      setErreur(err instanceof Error ? err.message : String(err));
+    } finally {
+      setEtatScan(null);
+    }
+  }
 
   async function soumettre(e: React.FormEvent) {
     e.preventDefault();
@@ -90,9 +125,36 @@ export function FormulaireLigne({
   return (
     <Modal titre={titre} ouvert onFermer={onFermer}>
       <Erreur message={erreur} />
+      {scan && (
+        <div className="mb-4 rounded-2xl border border-dashed border-slate-300 bg-slate-50/70 p-3">
+          <button type="button" className="btn" onClick={() => entreeScan.current?.click()} disabled={!!etatScan}>
+            <ScanLine size={15} className={etatScan ? "animate-pulse" : ""} /> {etatScan ?? "Scanner le document pour remplir"}
+          </button>
+          <input
+            ref={entreeScan}
+            type="file"
+            multiple
+            hidden
+            accept={FORMATS_SCAN}
+            onChange={(e) => {
+              const f = [...(e.target.files ?? [])];
+              e.target.value = "";
+              scannerDocument(f);
+            }}
+          />
+          <p className="mt-2 text-xs text-slate-500">
+            Photo ou PDF du document ({scan.document}) : l&apos;IA le lit et remplit les champs. Le fichier n&apos;est pas conservé, seules les données enregistrées le sont.
+          </p>
+          {notesScan.map((n) => (
+            <p key={n} className="mt-1 text-xs text-bleu-texte">
+              • {n}
+            </p>
+          ))}
+        </div>
+      )}
       <form onSubmit={soumettre} className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-        {champs.map((c) => (
-          <Champ key={c.cle} label={c.label + (c.requis ? " *" : "")} className={c.large || c.type === "zone" || c.type === "fichier" ? "sm:col-span-2" : ""}>
+        {champsUtiles.map((c) => (
+          <Champ key={c.cle} label={c.label + (c.requis ? " *" : "") + (lus.includes(c.cle) ? " · lu dans le scan" : "")} className={c.large || c.type === "zone" || c.type === "fichier" ? "sm:col-span-2" : ""}>
             {c.type === "fichier" ? (
               <>
                 <input

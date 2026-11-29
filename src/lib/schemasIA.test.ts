@@ -1,6 +1,6 @@
 import { betaZodOutputFormat } from "@anthropic-ai/sdk/helpers/beta/zod";
 import { describe, expect, it } from "vitest";
-import { SchemaBpdeIA, SchemaModeleIA, SchemaParametresIA, SchemaPropositions, versParametresCps, type ParametresIA } from "./schemasIA";
+import { SchemaBpdeIA, SchemaDocumentIA, SchemaFormulaireIA, SchemaModeleIA, SchemaParametresIA, SchemaPropositions, versParametresCps, type ParametresIA } from "./schemasIA";
 
 /** Compte les propriétés facultatives et les unions (anyOf, type multiple) d'un JSON Schema : l'API les plafonne à 24 et 16. */
 function complexite(schema: unknown): { unions: number; facultatives: number } {
@@ -21,7 +21,7 @@ function complexite(schema: unknown): { unions: number; facultatives: number } {
 }
 
 describe("schémas de sortie structurée", () => {
-  const schemas = { SchemaParametresIA, SchemaPropositions, SchemaModeleIA, SchemaBpdeIA };
+  const schemas = { SchemaParametresIA, SchemaPropositions, SchemaModeleIA, SchemaBpdeIA, SchemaFormulaireIA, SchemaDocumentIA };
 
   it.each(Object.entries(schemas))("%s se convertit en JSON Schema et respecte les limites de l'API", (_, s) => {
     const f = betaZodOutputFormat(s);

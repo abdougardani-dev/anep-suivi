@@ -198,6 +198,7 @@ export function OngletFinancier({ dossier, recharger }: PropsOnglet) {
           titre={edite.id ? "Modifier le décompte" : "Nouveau décompte"}
           table="decomptes"
           champs={CHAMPS}
+          scan={{ document: "décompte" }}
           marcheId={marche.id}
           initial={edite}
           onFermer={() => setEdite(null)}

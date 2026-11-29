@@ -8,7 +8,7 @@ import { FormulaireMarche } from "@/components/FormulaireMarche";
 import { MenuExport } from "@/components/MenuExport";
 import { GenererDocument } from "@/components/modeles/GenererDocument";
 import { ParametresCpsBouton } from "@/components/ParametresCps";
-import { PiecesJointes } from "@/components/PiecesJointes";
+import { DocumentsScannes } from "@/components/DocumentsScannes";
 import { OngletApercu } from "@/components/onglets/Apercu";
 import { OngletAttachements } from "@/components/onglets/Attachements";
 import { OngletBpde } from "@/components/onglets/Bpde";
@@ -152,7 +152,7 @@ function FicheMarche() {
             {onglet === "bpde" && <OngletBpde {...props} />}
 
             {ONGLETS.some((o) => o.id === onglet) && (
-              <PiecesJointes dossier={dossier} onglet={onglet} libelle={ONGLETS.find((o) => o.id === onglet)!.label} recharger={recharger} />
+              <DocumentsScannes dossier={dossier} onglet={onglet} libelle={ONGLETS.find((o) => o.id === onglet)!.label} recharger={recharger} />
             )}
 
             {edition && (

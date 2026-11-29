@@ -6,21 +6,13 @@ import { accepte, choisirModelesGratuits, extraireJson, SORTIE_MAX, type ModeleC
 /**
  * Appels à OpenRouter (API compatible OpenAI), par défaut sur les modèles gratuits.
  *
- * - Modèles : OPENROUTER_MODELES (liste séparée par des virgules, essayés dans l'ordre) ; à défaut, les meilleurs
- *   modèles « :free » du catalogue du moment, puis le routeur « openrouter/free ».
- * - PDF : moteur OPENROUTER_MOTEUR_PDF, « cloudflare-ai » (gratuit, texte du PDF) par défaut. Sans moteur explicite,
- *   OpenRouter utiliserait « mistral-ocr », payant : il n'est employé que s'il est demandé.
+ * Modèles : OPENROUTER_MODELES (liste séparée par des virgules, essayés dans l'ordre) ; à défaut, les meilleurs
+ * modèles « :free » du catalogue du moment, puis le routeur « openrouter/free ».
+ * Les documents arrivent déjà préparés (texte ou images de pages) : aucun moteur PDF, gratuit ou payant, n'est sollicité.
  */
 
 const BASE = (process.env.OPENROUTER_BASE_URL || "https://openrouter.ai/api/v1").replace(/\/+$/, "");
-const MOTEURS_PDF = ["cloudflare-ai", "mistral-ocr", "native"] as const;
-
 export const openRouterConfigure = () => Boolean(process.env.OPENROUTER_API_KEY);
-
-export function moteurPdf(): (typeof MOTEURS_PDF)[number] {
-  const m = (process.env.OPENROUTER_MOTEUR_PDF ?? "").trim().toLowerCase();
-  return (MOTEURS_PDF as readonly string[]).includes(m) ? (m as (typeof MOTEURS_PDF)[number]) : "cloudflare-ai";
-}
 
 // ---------------------------------------------------------------------------
 // Choix des modèles
@@ -58,10 +50,7 @@ async function modelesPour(besoin: { image: boolean }): Promise<{ modeles: strin
 // Appel
 // ---------------------------------------------------------------------------
 
-type Partie =
-  | { type: "text"; text: string }
-  | { type: "image_url"; image_url: { url: string } }
-  | { type: "file"; file: { filename: string; file_data: string } };
+type Partie = { type: "text"; text: string } | { type: "image_url"; image_url: { url: string } };
 
 interface Reponse {
   model?: string;
@@ -69,7 +58,7 @@ interface Reponse {
   choices?: {
     finish_reason?: string | null;
     error?: { code?: number | string; message?: string };
-    message?: { content?: string | { type?: string; text?: string }[] | null; annotations?: unknown };
+    message?: { content?: string | { type?: string; text?: string }[] | null };
   }[];
 }
 
@@ -77,14 +66,14 @@ function erreurOpenRouter(statut: number, e: NonNullable<Reponse["error"]> | und
   const code = Number(e?.code) || statut;
   const detail = (e?.message ?? "").slice(0, 300);
   if (code === 401) return new ErreurIA("Clé OpenRouter invalide ou désactivée (OPENROUTER_API_KEY)", 500);
-  if (code === 402) return new ErreurIA("Crédits OpenRouter insuffisants : un modèle ou un moteur PDF payant a été demandé, ou le solde du compte est négatif", 402);
+  if (code === 402) return new ErreurIA("Crédits OpenRouter insuffisants : un modèle payant a été demandé, ou le solde du compte est négatif", 402);
   if (code === 429) {
     return new ErreurIA(
       "Limite des modèles gratuits OpenRouter atteinte (20 requêtes par minute ; 50 par jour, ou 1000 par jour après 10 $ de crédits achetés). Réessayez plus tard.",
       429,
     );
   }
-  if (code === 413) return new ErreurIA("Document trop volumineux pour OpenRouter : réduisez la résolution du scan ou découpez-le", 413);
+  if (code === 413) return new ErreurIA("Contenu trop volumineux pour OpenRouter : scannez moins de pages à la fois", 413);
   if (/data policy|privacy/i.test(detail)) {
     return new ErreurIA(
       "Aucun modèle gratuit autorisé par les réglages de confidentialité du compte OpenRouter : ouvrez openrouter.ai > Settings > Privacy et autorisez les modèles gratuits (leurs fournisseurs peuvent conserver ou réutiliser les données envoyées).",
@@ -99,24 +88,6 @@ function erreurOpenRouter(statut: number, e: NonNullable<Reponse["error"]> | und
   return new ErreurIA(`Erreur OpenRouter (${code})${detail ? ` : ${detail}` : ""}`, code === 400 || code === 403 ? code : 502);
 }
 
-/** Texte que le moteur PDF a tiré du fichier, quand OpenRouter le renvoie dans les annotations ; null sinon. */
-function texteDuPdf(annotations: unknown): string | null {
-  if (!Array.isArray(annotations)) return null;
-  const fichiers = annotations.filter((a) => a && typeof a === "object" && (a as { type?: string }).type === "file");
-  if (!fichiers.length) return null;
-  const morceaux: string[] = [];
-  const visiter = (n: unknown) => {
-    if (Array.isArray(n)) n.forEach(visiter);
-    else if (n && typeof n === "object") {
-      const o = n as Record<string, unknown>;
-      if (typeof o.text === "string") morceaux.push(o.text);
-      Object.values(o).forEach(visiter);
-    }
-  };
-  fichiers.forEach((f) => visiter((f as { file?: { content?: unknown } }).file?.content));
-  return morceaux.join(" ");
-}
-
 export async function appelerOpenRouter<S extends z.ZodType>(
   source: ContenuSource | null,
   systeme: string,
@@ -128,14 +99,12 @@ export async function appelerOpenRouter<S extends z.ZodType>(
 
   const { $schema: _, ...jsonSchema } = z.toJSONSchema(schema) as Record<string, unknown>;
   void _;
-  const { modeles, format } = await modelesPour({ image: source?.type === "image" });
+  const { modeles, format } = await modelesPour({ image: source?.type === "images" });
 
   const parties: Partie[] = [];
   let texteSource = "";
-  if (source?.type === "pdf") {
-    parties.push({ type: "file", file: { filename: "document.pdf", file_data: `data:application/pdf;base64,${Buffer.from(source.octets).toString("base64")}` } });
-  } else if (source?.type === "image") {
-    parties.push({ type: "image_url", image_url: { url: `data:${source.mediaType};base64,${source.base64}` } });
+  if (source?.type === "images") {
+    for (const i of source.images) parties.push({ type: "image_url", image_url: { url: `data:${i.mediaType};base64,${i.base64}` } });
   } else if (source?.type === "texte") {
     texteSource = `DOCUMENT « ${source.titre} »\n<document>\n${source.texte}\n</document>\n\n`;
   }
@@ -172,7 +141,6 @@ ${JSON.stringify(jsonSchema)}`,
             : format === "json_object"
               ? { response_format: { type: "json_object" } }
               : {}),
-          ...(source?.type === "pdf" ? { plugins: [{ id: "file-parser", pdf: { engine: moteurPdf() } }] } : {}),
         }),
       });
     } catch (e) {
@@ -186,16 +154,6 @@ ${JSON.stringify(jsonSchema)}`,
     if (!choix || choix.error) throw erreurOpenRouter(502, choix?.error);
     if (choix.finish_reason === "length") throw new ErreurIA("Réponse tronquée : document trop long, découpez-le", 422);
     if (choix.finish_reason === "content_filter") throw new ErreurIA("Le modèle a décliné la demande", 422);
-
-    if (source?.type === "pdf" && moteurPdf() === "cloudflare-ai") {
-      const lu = texteDuPdf(choix.message?.annotations);
-      if (lu !== null && lu.replace(/\s+/g, "").length < 200) {
-        throw new ErreurIA(
-          "Ce PDF ne contient pas de texte lisible (document scanné) : le moteur PDF gratuit ne lit pas les scans. Déposez un PDF avec texte, des photos des pages (JPEG, PNG) pour un bordereau, ou activez la reconnaissance de caractères payante (OPENROUTER_MOTEUR_PDF=mistral-ocr).",
-          422,
-        );
-      }
-    }
 
     const contenu = choix.message?.content;
     const texte = typeof contenu === "string" ? contenu : (contenu ?? []).map((p) => p.text ?? "").join("");

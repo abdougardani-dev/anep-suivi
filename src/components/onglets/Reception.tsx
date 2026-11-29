@@ -178,6 +178,7 @@ export function OngletReception({ dossier, recharger }: PropsOnglet) {
           titre={edite.id ? "Modifier la réserve" : "Nouvelle réserve"}
           table="reserves"
           champs={CHAMPS}
+          scan={{ document: "constat ou fiche de réserve" }}
           marcheId={marche.id}
           initial={edite}
           onFermer={() => setEdite(null)}

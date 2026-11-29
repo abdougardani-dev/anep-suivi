@@ -13,9 +13,8 @@ attachements, documents à fournir, BPDE, état physique, décomptes, révision 
 2. Appliquez le schéma : exécutez **dans l'ordre** les fichiers de `supabase/migrations/` dans l'éditeur SQL du projet,
    ou avec la CLI : `supabase link --project-ref <ref>` puis `supabase db push`.
    Le script crée les tables, la sécurité par ligne (chaque utilisateur ne voit que ses données), le journal d'activité
-   et le bucket privé `scans` (50 Mo par fichier). **Après chaque mise à jour de l'application, appliquez les nouveaux fichiers**
+   et le bucket privé `scans` (modèles de documents). **Après chaque mise à jour de l'application, appliquez les nouveaux fichiers**
    de `supabase/migrations/` : sans cela, les fonctions ajoutées affichent « Base de données à mettre à jour ».
-   Dans Supabase > Storage > Settings, la « Global file size limit » doit être d'au moins 50 Mo (maximum de l'offre gratuite).
 3. Dans Supabase > Authentication > URL Configuration, ajoutez `http://localhost:3000/auth/callback`
    (et l'URL de production) aux « Redirect URLs ».
 4. Copiez `.env.example` en `.env.local` et renseignez les clés.
@@ -38,9 +37,9 @@ Tests des calculs : `npm test`.
 | `src/lib/ia.ts` | Fonctions d'IA (prompts, lecture par lots, fusion) et choix du fournisseur |
 | `src/lib/iaOpenRouter.ts`, `src/lib/openrouterModeles.ts` | Appel à OpenRouter, choix des modèles gratuits, lecture des réponses |
 | `src/lib/iaAnthropic.ts` | Appel à Claude (API Anthropic) |
-| `src/components/PiecesJointes.tsx` | Zone « Pièces jointes » affichée sous chaque onglet (table `pieces_jointes`) |
+| `src/lib/scan.ts`, `src/lib/scanValeurs.ts` | Lecture d'un document scanné dans le navigateur (texte, ou pages en images) et envoi à l'IA par lots, sans dépôt de fichier |
+| `src/components/DocumentsScannes.tsx` | Zone « Documents scannés » sous chaque onglet (table `pieces_jointes`) |
 | `src/lib/fichiers.ts` | Taille maximale, type des fichiers déposés, messages d'erreur du stockage |
-| `src/lib/pdf.ts` | Découpage des PDF longs en lots de 100 pages avant lecture par l'IA |
 | `src/app/api/ia/*` | Routes serveur : paramètres et documents depuis le CPS, documents depuis un attachement, lecture du bordereau, création de modèle, état |
 | `src/components/onglets/*` | Les dix onglets de la fiche marché |
 | `supabase/migrations/` | Schéma SQL, RLS, triggers, stockage |
@@ -81,14 +80,29 @@ L'application ne connaît ni votre CPS, ni la version du CCAG-T applicable, ni v
   du CPS ; une valeur que le CPS ne fixe pas explicitement reste vide. Vous cochez ce qui est appliqué.
 - **Depuis un attachement** : propose, par type de prestation, les documents à fournir (fiches techniques, méthodologies,
   PV d'essais, agréments, garanties…).
-- **Depuis le CPS** (PDF, Word .docx ou texte) : propose un document par exigence technique, avec l'article du CPS quand il est
-  identifiable. Les PDF sont lus directement par l'IA (jusqu'à 50 Mo par défaut ; PDF scannés : voir « Fournisseur d'IA »).
-  Un PDF de plus de 100 pages est lu par lots de 100 pages, puis les résultats sont fusionnés (600 pages au maximum).
-  Le CPS est supprimé du stockage après analyse.
-- **Bordereau des prix** (onglet BPDE) : un classeur Excel est lu directement ; un PDF, un scan ou une photo du bordereau est
-  transcrit par l'IA (numéro, désignation, unité, quantité, prix unitaire, prix total). Les lignes dont le prix total écrit
-  diffère de quantité × prix unitaire sont signalées en rouge dans l'aperçu. Si les colonnes d'un classeur ne sont pas reconnues,
-  sa lecture par l'IA est proposée. Le fichier n'est pas conservé.
+- **Depuis le CPS** (PDF, photos, Word .docx ou texte) : propose un document par exigence technique, avec l'article du CPS quand il
+  est identifiable.
+- **Bordereau des prix** (onglet BPDE) et **prestations d'un attachement** : un classeur Excel est lu directement ; un scan
+  (PDF, photos) est transcrit par l'IA (numéro, désignation, unité, quantité, prix unitaire, prix total). Les lignes dont le prix
+  total écrit diffère de quantité × prix unitaire sont signalées en rouge dans l'aperçu. Si les colonnes d'un classeur ne sont pas
+  reconnues, sa lecture par l'IA est proposée.
+- **Formulaires** (ordre de service, PV de réunion, garantie, avenant, décompte, attachement, intervenant, document, réserve) :
+  « Scanner le document pour remplir » lit le document et remplit les champs, à vérifier avant d'enregistrer.
+- **Documents scannés** (sous chaque onglet) : voir ci-dessous.
+
+### Scanner sans conserver le fichier
+
+Aucun document scanné n'est déposé dans Supabase : le fichier choisi (photo, PDF, Word, Excel, texte) est préparé **dans le
+navigateur**, seul son contenu est envoyé à l'IA, et seules les **données extraites** sont enregistrées dans la base.
+
+- PDF contenant du texte, Word, Excel, texte : le texte est extrait et envoyé par parties de 120 000 caractères ;
+- PDF scanné ou photos : les pages sont converties en images allégées (1700 px, JPEG) et envoyées par 4 pages ;
+- un document long demande donc plusieurs requêtes d'IA ; au-delà de 6, une confirmation est demandée ;
+- le stockage Supabase ne sert plus qu'aux modèles de documents (Word / Excel de la bibliothèque).
+
+Conséquence à connaître : sans fichier conservé, les données enregistrées sont la seule trace du document dans l'application.
+Elles sont proposées à la relecture avant enregistrement ; l'original (papier ou fichier) est à archiver par ailleurs.
+`NEXT_PUBLIC_CONSERVER_FICHIERS=1` rétablit le dépôt des fichiers (trombone par ligne, « Ajouter des fichiers » par onglet).
 
 Rien n'est ajouté sans validation : la liste proposée est relue et cochée avant import. Ce sont des suggestions, à contrôler.
 Une lecture de scan peut comporter des erreurs de chiffres : le bordereau importé est à pointer sur le document signé.
@@ -102,16 +116,15 @@ avant tout envoi de fichier.
 |---|---|
 | `OPENROUTER_API_KEY` | Clé [OpenRouter](https://openrouter.ai) : active les fonctions d'IA sur les **modèles gratuits** |
 | `OPENROUTER_MODELES` | Facultatif : modèles à essayer dans l'ordre, séparés par des virgules (ex. `fournisseur/modele:free,openrouter/free`). Par défaut, les deux meilleurs modèles `:free` du catalogue du moment, puis le routeur `openrouter/free` |
-| `OPENROUTER_MOTEUR_PDF` | Facultatif : `cloudflare-ai` (défaut, gratuit, lit le texte du PDF), `mistral-ocr` (payant, lit les scans) ou `native` |
-| `ANTHROPIC_API_KEY` | Clé Anthropic : Claude lit directement les PDF scannés |
+| `ANTHROPIC_API_KEY` | Clé Anthropic (Claude), en remplacement d'OpenRouter |
 | `IA_FOURNISSEUR` | Facultatif : `openrouter` ou `anthropic` si les deux clés sont présentes (OpenRouter par défaut) |
 
 Avec les modèles gratuits d'OpenRouter :
 
 - **quotas** : 20 requêtes par minute et 50 par jour ; 1000 par jour une fois 10 $ de crédits achetés sur le compte.
-  Un PDF de plus de 100 pages compte une requête par lot de 100 pages ;
-- **PDF scannés** : le moteur gratuit ne lit que les PDF contenant du texte. Pour un scan : photos des pages (JPEG, PNG) pour un
-  bordereau, ou `OPENROUTER_MOTEUR_PDF=mistral-ocr` (payant, facturé à la page par OpenRouter, crédits nécessaires) ;
+  Un document scanné compte une requête par 4 pages : un CPS scanné de 150 pages en demande 38 ;
+- **documents scannés** : ils sont lus par les modèles gratuits capables de lire des images ; aucun moteur de reconnaissance
+  payant n'est sollicité ;
 - **confidentialité** : les fournisseurs de modèles gratuits peuvent conserver les contenus envoyés ou les réutiliser pour
   l'entraînement (réglage dans openrouter.ai > Settings > Privacy). À apprécier avant d'y envoyer un CPS ou un bordereau ;
 - **fiabilité** : les modèles gratuits changent souvent et sont moins précis sur les chiffres ; la relecture des valeurs proposées
@@ -119,8 +132,9 @@ Avec les modèles gratuits d'OpenRouter :
 
 ### Taille des fichiers
 
-50 Mo par fichier par défaut (scans, CPS, bordereaux, modèles). Pour relever la limite : variable `NEXT_PUBLIC_TAILLE_MAX_MO`,
-`file_size_limit` du bucket `scans` et « Global file size limit » du projet Supabase (les trois doivent concorder).
+Un document scanné n'a pas de limite de taille côté stockage, puisqu'il n'y est pas déposé. La limite de 50 Mo par fichier
+(`NEXT_PUBLIC_TAILLE_MAX_MO`, à aligner sur le bucket `scans` et la limite globale du projet Supabase) ne concerne que les
+modèles de documents et, si elle est activée, la conservation des fichiers.
 
 ## Exports
 
@@ -132,23 +146,15 @@ Menu **Exporter** de la fiche marché :
 
 Chaque document imprimé porte la mention « document de travail, ne vaut pas décompte officiel ».
 
-## Ordres de service
+## Documents scannés
 
-Onglet **Délais et OS** : chaque ordre de service (démarrage, arrêt, reprise, prolongation) peut porter le scan de l'OS signé ou notifié
-(PDF ou photo), joint à la création dans le formulaire ou ensuite par le trombone de la colonne « Scan ».
-
-## Pièces jointes
-
-Sous **chaque onglet** de la fiche marché, la zone « Pièces jointes » reçoit les scans et fichiers de l'onglet (PDF, photos, Word, Excel ;
-plusieurs fichiers à la fois, bouton ou glisser-déposer) : marché signé et CPS dans l'Aperçu, photos de chantier dans l'État physique,
-bordereau signé dans BPDE et prix, etc. Chaque fichier s'ouvre par lien signé et se supprime depuis la liste.
-
-Un scan par ligne reste disponible là où il désigne un document précis : ordres de service, PV de réunion, attachements, documents à
-fournir, décomptes (onglet Financier), garanties, avenants et réserves.
+Sous **chaque onglet** de la fiche marché, « Scanner un document » lit un document de l'onglet (photo ou PDF : courrier, PV,
+attestation, mise en demeure…) et en enregistre les données après relecture : titre, nature, date, références, résumé et texte
+intégral. Le document se consulte et se corrige ensuite depuis la liste. Le fichier n'est pas conservé.
 
 ## Avenants et réception
 
-- Onglet **Avenants** : variation de montant et de délai, scan de l'avenant, prix nouveaux ajoutés au BPDE (repérés « Prix nouveau »).
+- Onglet **Avenants** : variation de montant et de délai, prix nouveaux ajoutés au BPDE (repérés « Prix nouveau »).
 - Onglet **Réception** : dates de réception provisoire et définitive, délai de garantie, liste des réserves (localisation, responsable,
   délai, levée en un clic, photo), impression de la liste des réserves.
 
@@ -212,7 +218,8 @@ mémorisée pour le modèle. La page affiche aussi l'e-mail du compte, le fourni
 
 Les données sont dans Supabase et accessibles depuis n'importe quel poste après connexion. Le bouton **Sauvegarde**
 exporte toutes les données en JSON ; **Restaurer** les réimporte (les lignes de même identifiant sont remplacées).
-Les scans (PDF, photos) sont dans le bucket privé `scans`, ouverts par lien signé valable 5 minutes.
+Les documents scannés ne sont pas stockés : seules leurs données le sont. Les fichiers déposés avant ce choix (ou avec
+`NEXT_PUBLIC_CONSERVER_FICHIERS=1`) restent dans le bucket privé `scans`, ouverts par lien signé valable 5 minutes.
 
 ## Déploiement
 

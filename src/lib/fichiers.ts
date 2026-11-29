@@ -2,6 +2,12 @@
 
 const configuree = Number(process.env.NEXT_PUBLIC_TAILLE_MAX_MO);
 
+/**
+ * Conservation des fichiers d'origine dans le stockage. Désactivée par défaut : un document est scanné, lu, et seules
+ * ses données sont enregistrées. NEXT_PUBLIC_CONSERVER_FICHIERS=1 rétablit le dépôt des scans et pièces jointes.
+ */
+export const CONSERVER_FICHIERS = process.env.NEXT_PUBLIC_CONSERVER_FICHIERS === "1";
+
 /** Taille maximale d'un fichier, en Mo. Doit rester ≤ à la limite du bucket « scans » et à la limite globale du projet Supabase. */
 export const TAILLE_MAX_MO = Number.isFinite(configuree) && configuree > 0 ? configuree : 50;
 export const TAILLE_MAX = TAILLE_MAX_MO * 1024 * 1024;
